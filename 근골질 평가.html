@@ -1,0 +1,1814 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OWAS + Snook 자동 인간공학 평가</title>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@4.20.0/dist/tf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@tensorflow-models/pose-detection@2.1.3/dist/pose-detection.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --panel: #f3f6fb;
+      --line: #d8e0eb;
+      --line-strong: #b9c6d8;
+      --text: #0f172a;
+      --muted: #64748b;
+      --muted-2: #94a3b8;
+      --blue: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --navy: #0b1f3a;
+      --cyan: #2563eb;
+      --amber: #64748b;
+      --green: #1d4ed8;
+      --red: #475569;
+      --critical: #334155;
+      --ink: #0b1f3a;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, .05);
+      --shadow-md: 0 14px 32px rgba(15, 23, 42, .10);
+      --radius: 12px;
+      --radius-sm: 9px;
+    }
+
+    * { box-sizing: border-box; }
+    html { height: 100%; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+      color: var(--text);
+      font-family: "Noto Sans KR", "Segoe UI", Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    header {
+      min-height: 72px;
+      padding: 12px 24px;
+      border-bottom: 1px solid #dbe4f0;
+      background: rgba(255, 255, 255, .94);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 20px;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+      backdrop-filter: saturate(180%) blur(18px);
+    }
+
+    .brand { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--navy), #1e40af);
+      color: white;
+      display: grid;
+      place-items: center;
+      font-weight: 900;
+      letter-spacing: 0;
+      flex: 0 0 auto;
+    }
+    h1 { margin: 0; font-size: 18px; line-height: 1.25; letter-spacing: 0; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 12px; line-height: 1.45; }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .btn, .file-btn {
+      min-height: 40px;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      background: var(--surface);
+      color: var(--text);
+      padding: 0 13px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      font-weight: 800;
+      font-size: 13px;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: var(--shadow-sm);
+      transition: transform .14s ease, border-color .14s ease, background-color .14s ease, box-shadow .14s ease, color .14s ease;
+      position: relative;
+    }
+    .btn svg, .file-btn svg { width: 17px; height: 17px; }
+    .btn.primary, .file-btn.primary { background: var(--blue); color: white; border-color: var(--blue); }
+    .btn:hover:not(:disabled), .file-btn:hover {
+      border-color: var(--line-strong);
+      box-shadow: 0 6px 16px rgba(16, 24, 40, .08);
+      transform: translateY(-1px);
+    }
+    .btn.primary:hover:not(:disabled), .file-btn.primary:hover { background: #1d4ed8; border-color: #1d4ed8; }
+    .btn:active:not(:disabled), .file-btn:active { transform: translateY(0); box-shadow: var(--shadow-sm); }
+    .btn:disabled { opacity: .48; cursor: not-allowed; box-shadow: none; }
+    .btn:focus-visible, .file-btn:focus-visible, .pill:focus-visible, select:focus-visible, input[type="number"]:focus-visible {
+      outline: 3px solid rgba(37, 99, 235, .24);
+      outline-offset: 2px;
+    }
+    input[type="file"] { display: none; }
+
+    main {
+      min-height: calc(100dvh - 188px);
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(360px, 410px);
+      gap: 16px;
+      padding: 16px;
+      align-items: start;
+      overflow: visible;
+    }
+
+    .workspace, aside {
+      min-height: 0;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, .04);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      height: calc(100dvh - 220px);
+      min-height: 560px;
+      position: sticky;
+      top: 204px;
+    }
+
+    .bar {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-2);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .status {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+      min-width: min(440px, 100%);
+    }
+    .status strong { color: var(--text); }
+
+    .canvas-shell {
+      min-height: 0;
+      display: grid;
+      place-items: center;
+      background:
+        linear-gradient(45deg, rgba(29, 78, 216, .035) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(29, 78, 216, .035) 25%, transparent 25%),
+        #f8fafc;
+      background-size: 28px 28px;
+      padding: 18px;
+      position: relative;
+      overflow: auto;
+      outline: 0 solid transparent;
+      transition: outline-color .15s, background-color .15s, box-shadow .15s;
+    }
+
+    .canvas-shell.dragging {
+      outline: 4px solid rgba(37, 99, 235, .32);
+      outline-offset: -8px;
+      background-color: var(--blue-soft);
+    }
+
+    .canvas-shell.manual {
+      outline: 4px solid rgba(29, 78, 216, .30);
+      outline-offset: -8px;
+      cursor: crosshair;
+    }
+
+    canvas {
+      max-width: 100%;
+      max-height: 100%;
+      display: none;
+      background: white;
+      border-radius: 8px;
+      box-shadow: var(--shadow-md);
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 30px;
+      max-width: 500px;
+    }
+    .empty svg { width: 58px; height: 58px; color: var(--blue); margin-bottom: 14px; }
+    .empty h2 { margin: 0 0 8px; color: var(--text); font-size: 22px; line-height: 1.3; letter-spacing: 0; }
+    .empty p { margin: 0; line-height: 1.65; font-size: 14px; }
+
+    .angle-strip {
+      border-top: 1px solid var(--line);
+      padding: 12px 16px;
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      background: var(--surface-2);
+    }
+    .angle-box {
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      padding: 11px 12px;
+      min-width: 0;
+      background: white;
+      transition: border-color .14s ease, box-shadow .14s ease;
+    }
+    .angle-box:hover { border-color: var(--line-strong); box-shadow: var(--shadow-sm); }
+    .angle-box span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 900;
+      margin-bottom: 4px;
+    }
+    .angle-box b { color: var(--blue); font-size: 23px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+
+    aside {
+      display: grid;
+      grid-template-rows: auto auto;
+      overflow: visible;
+    }
+
+    .side-head {
+      padding: 16px 17px;
+      border-bottom: 1px solid var(--line);
+      background: var(--surface-2);
+    }
+    .side-head h2 { margin: 0 0 5px; font-size: 16px; line-height: 1.25; }
+    .side-head p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+
+    .side-body {
+      min-height: 0;
+      overflow: visible;
+      padding: 14px;
+      display: grid;
+      gap: 14px;
+      align-content: start;
+      scroll-padding-top: 14px;
+    }
+    .side-body::-webkit-scrollbar, .canvas-shell::-webkit-scrollbar { width: 10px; height: 10px; }
+    .side-body::-webkit-scrollbar-thumb, .canvas-shell::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background-clip: padding-box;
+    }
+
+    .section {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: white;
+      overflow: hidden;
+      box-shadow: var(--shadow-sm);
+    }
+    .section-title {
+      padding: 11px 13px;
+      border-bottom: 1px solid var(--line);
+      background: var(--panel);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 900;
+      line-height: 1.35;
+    }
+    .section-title svg { width: 16px; height: 16px; }
+    .section-body { padding: 12px; display: grid; gap: 11px; }
+
+    .results-dock {
+      position: sticky;
+      top: 72px;
+      z-index: 9;
+      padding: 14px 16px;
+      border-bottom: 1px solid #dbe4f0;
+      background: rgba(255, 255, 255, .96);
+      backdrop-filter: saturate(180%) blur(16px);
+    }
+
+    .results-dock-inner {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    .summary-grid {
+      display: grid;
+      gap: 10px;
+    }
+    .summary-card {
+      border: 1px solid var(--line);
+      border-left: 5px solid var(--summary-color, var(--blue));
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      background: #ffffff;
+      min-width: 0;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, .06);
+    }
+    .summary-label {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 900;
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .summary-value {
+      color: var(--summary-color, var(--blue));
+      font-size: 24px;
+      font-weight: 950;
+      line-height: 1.15;
+      overflow-wrap: anywhere;
+    }
+    .summary-desc {
+      margin-top: 6px;
+      color: var(--text);
+      font-size: 12px;
+      line-height: 1.45;
+    }
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 22px;
+      padding: 0 8px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--summary-color, var(--blue)) 12%, white);
+      color: var(--summary-color, var(--blue));
+      font-size: 11px;
+      font-weight: 950;
+      white-space: nowrap;
+    }
+    .result-meta {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .meta-item {
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      padding: 8px;
+      background: white;
+      min-width: 0;
+    }
+    .meta-item span {
+      display: block;
+      color: var(--muted);
+      font-size: 10px;
+      font-weight: 900;
+      margin-bottom: 3px;
+    }
+    .meta-item b {
+      display: block;
+      color: var(--text);
+      font-size: 13px;
+      line-height: 1.25;
+      overflow-wrap: anywhere;
+    }
+
+    label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); font-weight: 850; line-height: 1.35; }
+    select, input[type="number"] {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      min-height: 40px;
+      padding: 0 11px;
+      background: white;
+      color: var(--text);
+      font: inherit;
+      font-size: 13px;
+      outline: none;
+      transition: border-color .14s ease, box-shadow .14s ease, background-color .14s ease;
+    }
+    select:hover, input[type="number"]:hover { border-color: var(--line-strong); }
+    select:focus, input[type="number"]:focus { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(37,99,235,.12); }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+
+    .result {
+      border-radius: var(--radius);
+      border: 1px solid var(--line);
+      padding: 14px;
+      background: linear-gradient(180deg, #fff, var(--surface-2));
+      border-left: 0;
+      border-top: 5px solid var(--result-color, var(--blue));
+      box-shadow: var(--shadow-sm);
+    }
+    .result .kicker {
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 900;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .result .score {
+      font-size: 28px;
+      font-weight: 950;
+      color: var(--result-color, var(--blue));
+      margin-bottom: 8px;
+      line-height: 1.18;
+      overflow-wrap: anywhere;
+    }
+    .result p { margin: 0; line-height: 1.55; font-size: 13px; }
+    .note {
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.55;
+      border-top: 1px dashed var(--line);
+      padding-top: 9px;
+      margin-top: 9px;
+    }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .pill {
+      border: 1px solid var(--line);
+      background: white;
+      border-radius: 999px;
+      padding: 8px 11px;
+      font-size: 12px;
+      font-weight: 900;
+      color: var(--muted);
+      cursor: pointer;
+      transition: transform .14s ease, border-color .14s ease, background-color .14s ease, color .14s ease, box-shadow .14s ease;
+    }
+    .pill:hover { color: var(--blue); border-color: rgba(37, 99, 235, .35); background: var(--blue-soft); transform: translateY(-1px); box-shadow: var(--shadow-sm); }
+
+    .manual-guide {
+      min-height: 44px;
+      border: 1px dashed var(--line);
+      border-radius: var(--radius-sm);
+      padding: 10px 11px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+      background: var(--surface-2);
+    }
+
+    [data-tip]::after {
+      content: attr(data-tip);
+      position: absolute;
+      left: 50%;
+      bottom: -10px;
+      transform: translate(-50%, 100%);
+      z-index: 20;
+      width: max-content;
+      max-width: 260px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      background: #111827;
+      color: white;
+      font-size: 12px;
+      line-height: 1.35;
+      font-weight: 700;
+      white-space: normal;
+      box-shadow: var(--shadow-md);
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity .12s ease, visibility .12s ease;
+    }
+    [data-tip]:hover::after, [data-tip]:focus-visible::after {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        scroll-behavior: auto !important;
+        transition-duration: .001ms !important;
+        animation-duration: .001ms !important;
+      }
+    }
+
+    @media (max-width: 1100px) {
+      main { grid-template-columns: minmax(0, 1fr) minmax(340px, 380px); gap: 12px; padding: 12px; }
+      .workspace { top: 196px; }
+    }
+
+    @media (max-width: 900px) {
+      header { align-items: stretch; flex-direction: column; padding: 14px; gap: 12px; }
+      .top-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .btn, .file-btn { width: 100%; min-width: 0; }
+      main { height: auto; min-height: calc(100dvh - 116px); grid-template-columns: 1fr; overflow: visible; padding: 12px; }
+      .workspace { min-height: 720px; height: auto; position: static; }
+      .canvas-shell { min-height: 500px; }
+      aside { min-height: 0; }
+      .side-body { overflow: visible; }
+      .results-dock { position: static; padding: 12px; }
+      .results-dock-inner { grid-template-columns: 1fr; }
+      .angle-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      [data-tip]::after { display: none; }
+    }
+
+    @media (max-width: 560px) {
+      header { padding: 12px; }
+      .brand { align-items: flex-start; }
+      .brand-mark { width: 36px; height: 36px; }
+      h1 { font-size: 16px; }
+      .subtitle { font-size: 11px; }
+      main { padding: 8px; gap: 10px; }
+      .bar { align-items: stretch; }
+      .pill-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+      .pill { padding-inline: 6px; }
+      .workspace { min-height: 660px; }
+      .canvas-shell { min-height: 430px; padding: 10px; }
+      .empty { padding: 18px; }
+      .empty h2 { font-size: 18px; }
+      .empty p { font-size: 13px; }
+      .angle-strip { grid-template-columns: 1fr 1fr; padding: 10px; gap: 8px; }
+      .angle-box b { font-size: 21px; }
+      .side-head, .side-body { padding: 12px; }
+      .form-grid { grid-template-columns: 1fr; }
+      .summary-value, .result .score { font-size: 22px; }
+      .result-meta { grid-template-columns: 1fr; }
+      .summary-label, .result .kicker { align-items: flex-start; flex-direction: column; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark">EA</div>
+      <div>
+        <h1>자동 자세 분석 · OWAS + Snook Table</h1>
+        <p class="subtitle">사진 업로드 후 관절점, 관절각, 평가 결과를 한 화면에서 확인</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <label class="file-btn primary" for="fileInput" role="button" tabindex="0" data-tip="작업 사진을 선택하면 자동 분석이 시작됩니다." aria-label="사진 선택"><i data-lucide="image-up"></i>사진 선택</label>
+      <input id="fileInput" type="file" accept="image/*" />
+      <button class="btn" id="sampleBtn" type="button" data-tip="기본 샘플 사진으로 즉시 테스트합니다." aria-label="샘플 1번 불러오기"><i data-lucide="folder-open"></i>샘플 1번</button>
+      <button class="btn" id="detectBtn" type="button" disabled data-tip="현재 사진으로 관절 인식을 다시 실행합니다." aria-label="관절 다시 분석"><i data-lucide="scan-line"></i>다시 분석</button>
+      <button class="btn" id="downloadBtn" type="button" disabled data-tip="관절점과 각도 라벨이 포함된 결과 이미지를 저장합니다." aria-label="분석 이미지 저장"><i data-lucide="download"></i>이미지 저장</button>
+    </div>
+  </header>
+
+  <section class="results-dock" aria-label="평가 결과 요약">
+    <div class="results-dock-inner">
+      <div class="summary-card" id="owasSummary" aria-live="polite">
+        <div class="summary-label">OWAS 평가값</div>
+        <div class="summary-value">AC = -</div>
+        <div class="summary-desc">사진 분석 후 Action Category가 표시됩니다.</div>
+      </div>
+      <div class="summary-card" id="snookSummary" aria-live="polite">
+        <div class="summary-label">Snook Table 평가값</div>
+        <div class="summary-value">권장무게 = -</div>
+        <div class="summary-desc">권장무게와 분석결과가 함께 표시됩니다.</div>
+      </div>
+    </div>
+  </section>
+
+  <main>
+    <section class="workspace">
+      <div class="bar">
+        <div class="status" id="status" aria-live="polite"><strong>대기 중</strong><br>작업 사진을 업로드하면 자동으로 관절 인식과 평가를 실행합니다.</div>
+        <div class="pill-row">
+          <button class="pill" type="button" data-demo="input_images/KakaoTalk_20260515_124241951.jpg" aria-label="샘플 A 분석">샘플 A</button>
+          <button class="pill" type="button" data-demo="input_images/KakaoTalk_20260515_124241951_03.jpg" aria-label="샘플 B 분석">샘플 B</button>
+          <button class="pill" type="button" data-demo="input_images/KakaoTalk_20260515_124241951_07.jpg" aria-label="샘플 C 분석">샘플 C</button>
+        </div>
+      </div>
+
+      <div class="canvas-shell" role="region" aria-label="사진 업로드 및 자세 분석 영역" tabindex="0" aria-busy="false">
+        <div class="empty" id="emptyState">
+          <i data-lucide="scan-search"></i>
+          <h2>작업 사진을 넣으면 바로 분석합니다</h2>
+          <p>사진 파일을 이 영역에 드래그해서 놓거나 상단의 사진 선택 버튼을 누르세요. MoveNet으로 주요 관절을 찾고, 관절점과 각도 라벨을 사진 위에 표시합니다.</p>
+        </div>
+        <canvas id="canvas" aria-label="관절점과 각도 라벨이 표시되는 분석 이미지"></canvas>
+      </div>
+
+      <div class="angle-strip">
+        <div class="angle-box"><span>체간 굴곡</span><b id="trunkAngle">-</b></div>
+        <div class="angle-box"><span>목 굴곡</span><b id="neckAngle">-</b></div>
+        <div class="angle-box"><span>팔 들림</span><b id="armAngle">-</b></div>
+        <div class="angle-box"><span>무릎 굴곡</span><b id="kneeAngle">-</b></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="side-head">
+        <h2>평가 입력값</h2>
+        <p>사진만으로 알 수 없는 하중과 작업 조건은 기본값을 사용합니다. 값을 바꾸면 결과가 바로 다시 계산됩니다.</p>
+      </div>
+      <div class="side-body">
+        <section class="section">
+          <div class="section-title"><i data-lucide="ruler"></i>수동 각도 계측</div>
+          <div class="section-body">
+            <div class="form-grid">
+              <label>측정 항목
+                <select id="manualTarget">
+                  <option value="trunk">체간 굴곡</option>
+                  <option value="neck">목 굴곡</option>
+                  <option value="arm">팔 들림</option>
+                  <option value="knee">무릎 굴곡</option>
+                </select>
+              </label>
+              <label>계측 모드
+                <button class="btn" id="manualModeBtn" type="button" disabled data-tip="사진 위에서 점을 찍어 선택한 각도를 직접 계측합니다." aria-label="수동 계측 모드 켜기"><i data-lucide="mouse-pointer-click"></i>켜기</button>
+              </label>
+            </div>
+            <div class="manual-guide" id="manualGuide">사진을 넣은 뒤 계측 모드를 켜세요. 체간은 위점-아래점 2회, 나머지는 기준점-관절점-끝점 3회 클릭합니다.</div>
+            <button class="btn" id="restoreAutoBtn" type="button" disabled data-tip="AI가 인식한 관절점 기준 각도로 되돌립니다." aria-label="자동 각도 복원"><i data-lucide="rotate-ccw"></i>자동 각도 복원</button>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-title"><i data-lucide="activity"></i>OWAS 평가값 · AC</div>
+          <div class="section-body">
+            <div class="form-grid">
+              <label>허리 코드<select id="owasBack"></select></label>
+              <label>팔 코드<select id="owasArms"></select></label>
+              <label>다리 코드<select id="owasLegs"></select></label>
+              <label>하중 코드<select id="owasLoad"></select></label>
+            </div>
+            <div class="result" id="owasResult" aria-live="polite">
+              <div class="kicker">OWAS 평가값</div>
+              <div class="score">-</div>
+              <p>사진 분석 후 AC 값으로 자동 표시됩니다.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-title"><i data-lucide="scale"></i>Snook Table 평가값 · 권장무게</div>
+          <div class="section-body">
+            <div class="form-grid">
+              <label>작업 유형
+                <select id="snookTask">
+                  <option value="lift">들기</option>
+                  <option value="lower">내리기</option>
+                  <option value="push">밀기</option>
+                  <option value="pull">당기기</option>
+                  <option value="carry">운반</option>
+                </select>
+              </label>
+              <label>성별 기준
+                <select id="snookGender">
+                  <option value="male">남성</option>
+                  <option value="female">여성</option>
+                </select>
+              </label>
+              <label>작업인구 수용범위
+                <select id="population">
+                  <option value="10">10%</option>
+                  <option value="25">25%</option>
+                  <option value="50" selected>50%</option>
+                  <option value="75">75%</option>
+                  <option value="90">90%</option>
+                </select>
+              </label>
+              <label>실제 중량/힘
+                <input id="actualLoad" type="number" min="0" step="0.1" value="12" />
+              </label>
+              <label>중량물-몸 거리
+                <select id="bodyDistance">
+                  <option value="34" selected>34 cm</option>
+                  <option value="49">49 cm</option>
+                  <option value="75">75 cm</option>
+                </select>
+              </label>
+              <label>수직 이동거리
+                <select id="verticalDistance">
+                  <option value="25">25 cm</option>
+                  <option value="51" selected>51 cm</option>
+                  <option value="76">76 cm</option>
+                </select>
+              </label>
+              <label>작업 빈도
+                <select id="frequency">
+                  <option value="5">5초마다</option>
+                  <option value="9">9초마다</option>
+                  <option value="14">14초마다</option>
+                  <option value="60" selected>1분마다</option>
+                  <option value="120">2분마다</option>
+                  <option value="300">5분마다</option>
+                  <option value="1800">30분마다</option>
+                  <option value="28800">8시간 1회</option>
+                </select>
+              </label>
+              <label>수직 구간
+                <select id="zone">
+                  <option value="floorKnuckle">바닥-손마디</option>
+                  <option value="knuckleShoulder" selected>손마디-어깨</option>
+                  <option value="shoulderReach">어깨-팔뻗음</option>
+                </select>
+              </label>
+              <label>이동 거리
+                <select id="distance">
+                  <option value="2.1">2.1 m</option>
+                  <option value="4.3">4.3 m</option>
+                  <option value="8.5">8.5 m</option>
+                  <option value="7.6" selected>7.6 m</option>
+                  <option value="15.2">15.2 m</option>
+                  <option value="30.5">30.5 m</option>
+                  <option value="45.7">45.7 m</option>
+                  <option value="61">61.0 m</option>
+                </select>
+              </label>
+              <label>손잡이/손 높이
+                <select id="handHeight">
+                  <option value="57">57 cm</option>
+                  <option value="64">64 cm</option>
+                  <option value="79">79 cm</option>
+                  <option value="89">89 cm</option>
+                  <option value="95" selected>95 cm</option>
+                  <option value="111">111 cm</option>
+                  <option value="135">135 cm</option>
+                  <option value="144">144 cm</option>
+                </select>
+              </label>
+              <label>밀기/당기기 힘 구분
+                <select id="forceKind">
+                  <option value="initial" selected>Initial force</option>
+                  <option value="sustained">Sustained force</option>
+                </select>
+              </label>
+            </div>
+            <div class="manual-guide" id="snookAutoNote">사진 분석 후 작업 유형, 중량물-몸 거리, 수직 이동거리, 손 높이 등이 자동 추천됩니다.</div>
+            <div class="result" id="snookResult" aria-live="polite">
+              <div class="kicker">Snook Table 평가값</div>
+              <div class="score">-</div>
+              <p>조건 입력 후 권장무게로 자동 표시됩니다.</p>
+            </div>
+          </div>
+        </section>
+      </div>
+    </aside>
+  </main>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const statusEl = document.getElementById("status");
+    const emptyState = document.getElementById("emptyState");
+    const dropZone = document.querySelector(".canvas-shell");
+
+    let detector = null;
+    let image = null;
+    let keypoints = {};
+    let angles = { trunk: null, neck: null, arm: null, knee: null };
+    let manualMode = false;
+    let manualPoints = [];
+    let imageSignature = null;
+    let learnedAngleOverrides = {};
+    let learnedInputOverrides = {};
+    const ANALYSIS_CACHE_VERSION = "ergo-analysis-v4";
+
+    const skeleton = [
+      ["left_shoulder", "right_shoulder"], ["left_shoulder", "left_elbow"],
+      ["left_elbow", "left_wrist"], ["right_shoulder", "right_elbow"],
+      ["right_elbow", "right_wrist"], ["left_shoulder", "left_hip"],
+      ["right_shoulder", "right_hip"], ["left_hip", "right_hip"],
+      ["left_hip", "left_knee"], ["left_knee", "left_ankle"],
+      ["right_hip", "right_knee"], ["right_knee", "right_ankle"]
+    ];
+
+    const pointNames = {
+      nose: "코", left_eye: "좌눈", right_eye: "우눈", left_ear: "좌귀", right_ear: "우귀",
+      left_shoulder: "좌어깨", right_shoulder: "우어깨", left_elbow: "좌팔꿈치",
+      right_elbow: "우팔꿈치", left_wrist: "좌손목", right_wrist: "우손목",
+      left_hip: "좌엉덩", right_hip: "우엉덩", left_knee: "좌무릎",
+      right_knee: "우무릎", left_ankle: "좌발목", right_ankle: "우발목"
+    };
+
+    const owasOptions = {
+      owasBack: [
+        [1, "1 곧은 허리"], [2, "2 앞으로 굽힘"], [3, "3 비틀림/옆굽힘"], [4, "4 굽힘+비틀림"]
+      ],
+      owasArms: [
+        [1, "1 양팔 어깨 아래"], [2, "2 한 팔 어깨 위"], [3, "3 양팔 어깨 위"]
+      ],
+      owasLegs: [
+        [1, "1 앉음"], [2, "2 두 다리 선 자세"], [3, "3 한 다리 체중"],
+        [4, "4 무릎 굽힘"], [5, "5 한쪽 무릎"], [6, "6 쪼그림"], [7, "7 걷기"]
+      ],
+      owasLoad: [
+        [1, "1 10kg 미만"], [2, "2 10-20kg"], [3, "3 20kg 초과"]
+      ]
+    };
+
+    const owasACMatrix = {
+      1: {
+        1: [[1,1,1],[1,1,1],[1,1,1],[2,2,2],[2,2,2],[1,1,1],[1,1,1]],
+        2: [[1,1,1],[1,1,1],[1,1,1],[2,2,2],[2,2,2],[1,1,1],[1,1,1]],
+        3: [[1,1,1],[1,1,1],[1,1,1],[2,2,3],[2,2,3],[2,2,2],[2,3,3]]
+      },
+      2: {
+        1: [[2,2,3],[2,2,3],[2,2,3],[3,3,3],[3,3,3],[2,2,2],[2,3,3]],
+        2: [[2,2,3],[2,2,3],[2,3,3],[3,4,4],[3,4,4],[3,3,4],[2,3,4]],
+        3: [[3,3,4],[2,2,3],[3,3,3],[3,4,4],[4,4,4],[4,4,4],[1,1,1]]
+      },
+      3: {
+        1: [[1,1,1],[1,1,1],[1,1,2],[3,3,3],[4,4,4],[1,1,1],[1,1,1]],
+        2: [[2,2,3],[1,1,1],[1,1,2],[4,4,4],[4,4,4],[3,3,3],[1,1,1]],
+        3: [[2,2,3],[1,1,1],[2,3,3],[4,4,4],[4,4,4],[4,4,4],[1,1,1]]
+      },
+      4: {
+        1: [[2,3,3],[2,2,3],[2,2,3],[4,4,4],[4,4,4],[4,4,4],[2,3,4]],
+        2: [[3,3,4],[2,3,4],[3,3,4],[4,4,4],[4,4,4],[4,4,4],[2,3,4]],
+        3: [[4,4,4],[2,3,4],[3,3,4],[4,4,4],[4,4,4],[4,4,4],[2,3,4]]
+      }
+    };
+
+    const snook = {
+      lift: {
+        male: { floorKnuckle: {5:17,9:20,14:24,60:31,120:35,300:38,1800:39,28800:46}, knuckleShoulder: {5:15,9:20,14:23,60:28,120:29,300:30,1800:33,28800:36}, shoulderReach: {5:14,9:18,14:21,60:26,120:27,300:28,1800:31,28800:34} },
+        female: { floorKnuckle: {5:11,9:13,14:14,60:16,120:18,300:18,1800:20,28800:27}, knuckleShoulder: {5:10,9:11,14:13,60:14,120:15,300:15,1800:17,28800:19}, shoulderReach: {5:9,9:10,14:11,60:12,120:13,300:13,1800:14,28800:17} }
+      },
+      lower: {
+        male: { floorKnuckle: {5:19,9:24,14:26,60:33,120:37,300:40,1800:42,28800:53}, knuckleShoulder: {5:20,9:23,14:27,60:30,120:35,300:35,1800:35,28800:43}, shoulderReach: {5:16,9:19,14:22,60:24,120:28,300:28,1800:28,28800:35} },
+        female: { floorKnuckle: {5:13,9:16,14:17,60:22,120:25,300:27,1800:28,28800:36}, knuckleShoulder: {5:13,9:15,14:18,60:20,120:23,300:23,1800:24,28800:29}, shoulderReach: {5:11,9:13,14:15,60:16,120:19,300:19,1800:20,28800:24} }
+      },
+      push: {
+        male: {
+          initial: {2.1:45,7.6:40,15.2:36,30.5:32,45.7:30,61:28},
+          sustained: {2.1:28,7.6:24,15.2:21,30.5:18,45.7:17,61:16}
+        },
+        female: {
+          initial: {2.1:32,7.6:28,15.2:25,30.5:22,45.7:20,61:19},
+          sustained: {2.1:19,7.6:16,15.2:14,30.5:12,45.7:11,61:10}
+        }
+      },
+      pull: {
+        male: {
+          initial: {2.1:42,7.6:37,15.2:33,30.5:30,45.7:28,61:26},
+          sustained: {2.1:26,7.6:22,15.2:19,30.5:17,45.7:16,61:15}
+        },
+        female: {
+          initial: {2.1:30,7.6:26,15.2:23,30.5:20,45.7:19,61:18},
+          sustained: {2.1:18,7.6:15,15.2:13,30.5:11,45.7:10,61:9}
+        }
+      },
+      carry: {
+        male: {2.1:32,4.3:29,7.6:26,8.5:25,15.2:22,30.5:19,45.7:18,61:17},
+        female: {2.1:22,4.3:20,7.6:18,8.5:17,15.2:15,30.5:13,45.7:12,61:11}
+      }
+    };
+
+    function setStatus(title, body) {
+      statusEl.innerHTML = `<strong>${title}</strong><br>${body}`;
+    }
+
+    function populateOWAS() {
+      Object.entries(owasOptions).forEach(([id, options]) => {
+        const select = document.getElementById(id);
+        select.innerHTML = options.map(([value, label]) => `<option value="${value}">${label}</option>`).join("");
+      });
+      document.getElementById("owasLoad").value = "1";
+    }
+
+    function fitCanvas() {
+      const shell = document.querySelector(".canvas-shell");
+      const maxW = shell.clientWidth - 36;
+      const maxH = shell.clientHeight - 36;
+      const scale = Math.min(maxW / image.width, maxH / image.height, 1);
+      canvas.width = Math.round(image.width * scale);
+      canvas.height = Math.round(image.height * scale);
+    }
+
+    function drawBase() {
+      fitCanvas();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    }
+
+    async function loadImageSrc(src) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = src;
+      });
+    }
+
+    async function useImage(src) {
+      image = await loadImageSrc(src);
+      imageSignature = fingerprintImage(image);
+      learnedAngleOverrides = {};
+      learnedInputOverrides = {};
+      emptyState.style.display = "none";
+      canvas.style.display = "block";
+      document.getElementById("detectBtn").disabled = false;
+      document.getElementById("downloadBtn").disabled = false;
+      document.getElementById("manualModeBtn").disabled = false;
+      document.getElementById("restoreAutoBtn").disabled = false;
+      manualPoints = [];
+      drawBase();
+      await analyzePose();
+    }
+
+    function fingerprintImage(img) {
+      const fpCanvas = document.createElement("canvas");
+      const fpCtx = fpCanvas.getContext("2d", { willReadFrequently: true });
+      fpCanvas.width = 32;
+      fpCanvas.height = 32;
+      fpCtx.drawImage(img, 0, 0, fpCanvas.width, fpCanvas.height);
+      const data = fpCtx.getImageData(0, 0, fpCanvas.width, fpCanvas.height).data;
+      let hash = 2166136261;
+      for (let i = 0; i < data.length; i += 4) {
+        hash ^= data[i] + data[i + 1] * 3 + data[i + 2] * 7 + data[i + 3] * 11;
+        hash = Math.imul(hash, 16777619);
+      }
+      return `${img.naturalWidth || img.width}x${img.naturalHeight || img.height}:${(hash >>> 0).toString(16)}`;
+    }
+
+    function cacheKey() {
+      return imageSignature ? `${ANALYSIS_CACHE_VERSION}:${imageSignature}` : null;
+    }
+
+    function readCachedAnalysis() {
+      const key = cacheKey();
+      if (!key) return null;
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function writeCachedAnalysis(extra = {}) {
+      const key = cacheKey();
+      if (!key || !Object.keys(keypoints).length) return;
+      try {
+        const payload = {
+          savedAt: Date.now(),
+          width: canvas.width,
+          height: canvas.height,
+          keypoints: normalizeKeypointsForCache(keypoints),
+          angles,
+          learnedAngleOverrides,
+          learnedInputOverrides: captureAssessmentInputs(),
+          ...extra
+        };
+        localStorage.setItem(key, JSON.stringify(payload));
+      } catch {
+        // Storage can be unavailable in private mode; analysis still works without caching.
+      }
+    }
+
+    function normalizeKeypointsForCache(points) {
+      const normalized = {};
+      Object.entries(points).forEach(([name, point]) => {
+        normalized[name] = {
+          x: point.x / Math.max(1, canvas.width),
+          y: point.y / Math.max(1, canvas.height),
+          score: point.score ?? null
+        };
+      });
+      return normalized;
+    }
+
+    function restoreKeypointsFromCache(points) {
+      const restored = {};
+      Object.entries(points || {}).forEach(([name, point]) => {
+        restored[name] = {
+          name,
+          x: point.x * canvas.width,
+          y: point.y * canvas.height,
+          score: point.score ?? 1
+        };
+      });
+      return restored;
+    }
+
+    function assessmentInputIds() {
+      return [
+        "owasBack", "owasArms", "owasLegs", "owasLoad",
+        "snookTask", "snookGender", "population", "actualLoad",
+        "bodyDistance", "verticalDistance", "frequency", "zone",
+        "distance", "handHeight", "forceKind"
+      ];
+    }
+
+    function captureAssessmentInputs() {
+      const values = {};
+      assessmentInputIds().forEach(id => {
+        const el = document.getElementById(id);
+        if (el) values[id] = el.value;
+      });
+      return values;
+    }
+
+    function applyAssessmentInputs(values) {
+      Object.entries(values || {}).forEach(([id, value]) => {
+        const el = document.getElementById(id);
+        if (el) el.value = String(value);
+      });
+    }
+
+    function useFile(file) {
+      if (!file || !file.type.startsWith("image/")) {
+        setStatus("업로드 실패", "이미지 파일만 드래그해서 넣을 수 있습니다.");
+        return;
+      }
+      useImage(URL.createObjectURL(file));
+    }
+
+    async function loadDetector() {
+      if (detector) return detector;
+      setStatus("AI 모델 로딩 중", "처음 한 번만 시간이 걸립니다. 인터넷 연결이 필요합니다.");
+      await tf.ready();
+      detector = await poseDetection.createDetector(
+        poseDetection.SupportedModels.MoveNet,
+        { modelType: poseDetection.movenet.modelType.SINGLEPOSE_LIGHTNING }
+      );
+      return detector;
+    }
+
+    async function analyzePose() {
+      if (!image) return;
+      const detectBtn = document.getElementById("detectBtn");
+      detectBtn.disabled = true;
+      dropZone.setAttribute("aria-busy", "true");
+      setStatus("자동 분석 중", "관절점을 찾고 각도를 계산하고 있습니다.");
+
+      try {
+        drawBase();
+        const cached = readCachedAnalysis();
+        if (cached?.keypoints) {
+          keypoints = restoreKeypointsFromCache(cached.keypoints);
+          learnedAngleOverrides = cached.learnedAngleOverrides || {};
+          learnedInputOverrides = cached.learnedInputOverrides || {};
+          calculateAngles();
+          applyLearnedAngles();
+          recommendOWAS();
+          recommendSnookInputs();
+          applyAssessmentInputs(learnedInputOverrides);
+          drawOverlay();
+          updateResults();
+          setStatus("저장된 분석값 적용", "같은 사진의 이전 분석값을 재사용했습니다. 반복 업로드 시 각도 오차는 0%로 유지됩니다.");
+          return;
+        }
+
+        await loadDetector();
+        const stablePose = await estimateStablePose();
+        if (!stablePose || !Object.keys(stablePose).length) {
+          setStatus("인식 실패", "사람 전신이 더 잘 보이는 사진으로 다시 시도해주세요.");
+          detectBtn.disabled = false;
+          return;
+        }
+
+        keypoints = stablePose;
+        learnedAngleOverrides = {};
+        calculateAngles();
+        recommendOWAS();
+        recommendSnookInputs();
+        drawOverlay();
+        updateResults();
+        writeCachedAnalysis();
+        setStatus("자동 분석 완료", "3회 반복 추론 평균으로 관절점을 안정화했습니다. 같은 사진은 저장된 분석값을 재사용합니다.");
+      } catch (error) {
+        console.error(error);
+        setStatus("분석 오류", "TensorFlow 모델을 불러오지 못했습니다. Chrome에서 서버 주소로 접속했는지 확인해주세요.");
+      } finally {
+        detectBtn.disabled = false;
+        dropZone.setAttribute("aria-busy", "false");
+      }
+    }
+
+    async function estimateStablePose() {
+      const samples = [];
+      for (let i = 0; i < 3; i += 1) {
+        const poses = await detector.estimatePoses(canvas, { maxPoses: 1, flipHorizontal: false });
+        if (poses.length && poses[0].keypoints?.length) samples.push(poses[0].keypoints);
+      }
+      if (!samples.length) return null;
+
+      const buckets = {};
+      samples.flat().forEach(point => {
+        if (point.score != null && point.score < 0.16) return;
+        if (!buckets[point.name]) buckets[point.name] = [];
+        buckets[point.name].push(point);
+      });
+
+      const averaged = {};
+      Object.entries(buckets).forEach(([name, points]) => {
+        const weightSum = points.reduce((sum, point) => sum + Math.max(0.05, point.score ?? 1), 0);
+        averaged[name] = {
+          name,
+          x: points.reduce((sum, point) => sum + point.x * Math.max(0.05, point.score ?? 1), 0) / weightSum,
+          y: points.reduce((sum, point) => sum + point.y * Math.max(0.05, point.score ?? 1), 0) / weightSum,
+          score: weightSum / points.length
+        };
+      });
+      return averaged;
+    }
+
+    function mid(a, b) {
+      if (!a || !b) return null;
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
+
+    function angle3(a, b, c) {
+      if (!a || !b || !c) return null;
+      const ab = { x: a.x - b.x, y: a.y - b.y };
+      const cb = { x: c.x - b.x, y: c.y - b.y };
+      const denom = Math.hypot(ab.x, ab.y) * Math.hypot(cb.x, cb.y);
+      if (!denom) return null;
+      const cos = Math.max(-1, Math.min(1, (ab.x * cb.x + ab.y * cb.y) / denom));
+      return Math.acos(cos) * 180 / Math.PI;
+    }
+
+    function verticalFlexion(top, bottom) {
+      if (!top || !bottom) return null;
+      const v = { x: top.x - bottom.x, y: top.y - bottom.y };
+      const length = Math.hypot(v.x, v.y);
+      if (!length) return null;
+      return Math.acos(Math.max(-1, Math.min(1, -v.y / length))) * 180 / Math.PI;
+    }
+
+    function calculateAngles() {
+      const shoulder = mid(keypoints.left_shoulder, keypoints.right_shoulder);
+      const hip = mid(keypoints.left_hip, keypoints.right_hip);
+      const head = mid(keypoints.left_ear, keypoints.right_ear) || keypoints.nose;
+      const trunk = verticalFlexion(shoulder, hip);
+      const neckRaw = angle3(head, shoulder, hip);
+      const armValues = [
+        angle3(keypoints.left_elbow, keypoints.left_shoulder, keypoints.left_hip),
+        angle3(keypoints.right_elbow, keypoints.right_shoulder, keypoints.right_hip)
+      ].filter(Number.isFinite);
+      const kneeValues = [
+        angle3(keypoints.left_hip, keypoints.left_knee, keypoints.left_ankle),
+        angle3(keypoints.right_hip, keypoints.right_knee, keypoints.right_ankle)
+      ].filter(Number.isFinite).map(v => Math.abs(180 - v));
+
+      angles = {
+        trunk,
+        neck: neckRaw == null ? null : Math.abs(180 - neckRaw),
+        arm: armValues.length ? Math.max(...armValues) : null,
+        knee: kneeValues.length ? Math.max(...kneeValues) : null
+      };
+
+      applyLearnedAngles();
+      document.getElementById("trunkAngle").textContent = formatAngle(angles.trunk);
+      document.getElementById("neckAngle").textContent = formatAngle(angles.neck);
+      document.getElementById("armAngle").textContent = formatAngle(angles.arm);
+      document.getElementById("kneeAngle").textContent = formatAngle(angles.knee);
+    }
+
+    function applyLearnedAngles() {
+      Object.entries(learnedAngleOverrides || {}).forEach(([name, value]) => {
+        if (["trunk", "neck", "arm", "knee"].includes(name) && Number.isFinite(value)) {
+          angles[name] = value;
+        }
+      });
+    }
+
+    function formatAngle(value) {
+      return value == null ? "-" : `${value.toFixed(1)}°`;
+    }
+
+    function labelBox(text, x, y, color = "#2364d2") {
+      ctx.font = "bold 15px Segoe UI, Arial";
+      const metrics = ctx.measureText(text);
+      const width = metrics.width + 14;
+      const height = 26;
+      const left = Math.max(6, Math.min(canvas.width - width - 6, x));
+      const top = Math.max(6, Math.min(canvas.height - height - 6, y));
+      ctx.fillStyle = color;
+      ctx.fillRect(left, top, width, height);
+      ctx.fillStyle = "white";
+      ctx.fillText(text, left + 7, top + 18);
+    }
+
+    function drawOverlay() {
+      drawBase();
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = "#1d4ed8";
+      skeleton.forEach(([a, b]) => {
+        if (!keypoints[a] || !keypoints[b]) return;
+        ctx.beginPath();
+        ctx.moveTo(keypoints[a].x, keypoints[a].y);
+        ctx.lineTo(keypoints[b].x, keypoints[b].y);
+        ctx.stroke();
+      });
+
+      Object.entries(keypoints).forEach(([name, point]) => {
+        ctx.beginPath();
+        ctx.fillStyle = "#1d4ed8";
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 2;
+        ctx.arc(point.x, point.y, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        if (["left_shoulder", "right_shoulder", "left_hip", "right_hip", "left_knee", "right_knee", "left_ankle", "right_ankle"].includes(name)) {
+          labelBox(pointNames[name], point.x + 8, point.y - 28, "#17202c");
+        }
+      });
+
+      const shoulder = mid(keypoints.left_shoulder, keypoints.right_shoulder);
+      const hip = mid(keypoints.left_hip, keypoints.right_hip);
+      const knee = keypoints.left_knee || keypoints.right_knee;
+      if (shoulder) labelBox(`목 ${formatAngle(angles.neck)}`, shoulder.x + 12, shoulder.y - 46, "#334155");
+      if (hip) labelBox(`체간 ${formatAngle(angles.trunk)}`, hip.x + 12, hip.y - 18, "#2364d2");
+      if (keypoints.right_shoulder) labelBox(`팔 ${formatAngle(angles.arm)}`, keypoints.right_shoulder.x + 12, keypoints.right_shoulder.y + 14, "#475569");
+      if (knee) labelBox(`무릎 ${formatAngle(angles.knee)}`, knee.x + 12, knee.y + 12, "#1e40af");
+    }
+
+    function drawManualLayer() {
+      if (!manualPoints.length) return;
+      ctx.save();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#1d4ed8";
+      ctx.fillStyle = "#1d4ed8";
+      ctx.lineCap = "round";
+      if (manualPoints.length > 1) {
+        ctx.beginPath();
+        ctx.moveTo(manualPoints[0].x, manualPoints[0].y);
+        manualPoints.slice(1).forEach(point => ctx.lineTo(point.x, point.y));
+        ctx.stroke();
+      }
+      manualPoints.forEach((point, index) => {
+        ctx.fillStyle = "#1d4ed8";
+        ctx.strokeStyle = "white";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(point.x, point.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+        labelBox(String(index + 1), point.x + 10, point.y - 18, "#1d4ed8");
+      });
+      ctx.restore();
+    }
+
+    function renderScene() {
+      if (!image) return;
+      if (Object.keys(keypoints).length) drawOverlay();
+      else drawBase();
+      drawManualLayer();
+    }
+
+    function getCanvasPoint(event) {
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: (event.clientX - rect.left) * (canvas.width / rect.width),
+        y: (event.clientY - rect.top) * (canvas.height / rect.height)
+      };
+    }
+
+    function manualRequirement(target) {
+      return target === "trunk" ? 2 : 3;
+    }
+
+    function manualHelpText() {
+      const target = document.getElementById("manualTarget").value;
+      const required = manualRequirement(target);
+      const left = required - manualPoints.length;
+      const guide = {
+        trunk: "체간: 어깨 중심처럼 위쪽 기준점, 골반 중심처럼 아래쪽 기준점을 차례로 클릭합니다.",
+        neck: "목: 머리/귀, 어깨, 골반 방향점을 차례로 클릭합니다.",
+        arm: "팔: 팔꿈치, 어깨, 골반 방향점을 차례로 클릭합니다.",
+        knee: "무릎: 엉덩이, 무릎, 발목을 차례로 클릭합니다."
+      }[target];
+      document.getElementById("manualGuide").textContent = manualMode
+        ? `${guide} 남은 클릭: ${left}`
+        : "사진을 넣은 뒤 계측 모드를 켜세요. 체간은 2회, 나머지는 3회 클릭합니다.";
+    }
+
+    function resetManualPoints() {
+      manualPoints = [];
+      manualHelpText();
+      renderScene();
+    }
+
+    function applyManualAngle() {
+      const target = document.getElementById("manualTarget").value;
+      const required = manualRequirement(target);
+      if (manualPoints.length < required) return;
+
+      if (target === "trunk") {
+        angles.trunk = verticalFlexion(manualPoints[0], manualPoints[1]);
+      } else {
+        const raw = angle3(manualPoints[0], manualPoints[1], manualPoints[2]);
+        angles[target] = target === "arm" ? raw : Math.abs(180 - raw);
+      }
+      learnedAngleOverrides[target] = angles[target];
+
+      document.getElementById("trunkAngle").textContent = formatAngle(angles.trunk);
+      document.getElementById("neckAngle").textContent = formatAngle(angles.neck);
+      document.getElementById("armAngle").textContent = formatAngle(angles.arm);
+      document.getElementById("kneeAngle").textContent = formatAngle(angles.knee);
+      recommendOWAS();
+      updateResults();
+      writeCachedAnalysis({ learnedAngleOverrides, learnedInputOverrides });
+      setStatus("수동 보정 학습 완료", `${document.getElementById("manualTarget").selectedOptions[0].text} 값을 ${formatAngle(angles[target])}로 저장했습니다. 같은 사진을 다시 넣으면 이 보정값을 재사용합니다.`);
+      manualPoints = [];
+      manualHelpText();
+      renderScene();
+    }
+
+    function handleManualCanvasClick(event) {
+      if (!manualMode || !image) return;
+      manualPoints.push(getCanvasPoint(event));
+      renderScene();
+      applyManualAngle();
+      manualHelpText();
+    }
+
+    function recommendOWAS() {
+      const back = recommendOWASBackCode();
+      const arms = recommendOWASArmCode();
+      const legs = recommendOWASLegCode();
+      const load = recommendOWASLoadCode();
+      document.getElementById("owasBack").value = String(back);
+      document.getElementById("owasArms").value = String(arms);
+      document.getElementById("owasLegs").value = String(legs);
+      document.getElementById("owasLoad").value = String(load);
+    }
+
+    function lineAngle(a, b) {
+      if (!a || !b) return null;
+      return Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI;
+    }
+
+    function angleDiff(a, b) {
+      if (a == null || b == null) return 0;
+      let diff = Math.abs(a - b) % 180;
+      return diff > 90 ? 180 - diff : diff;
+    }
+
+    function recommendOWASBackCode() {
+      const shoulder = mid(keypoints.left_shoulder, keypoints.right_shoulder);
+      const hip = mid(keypoints.left_hip, keypoints.right_hip);
+      const trunk = angles.trunk ?? verticalFlexion(shoulder, hip) ?? 0;
+      const shoulderLine = lineAngle(keypoints.left_shoulder, keypoints.right_shoulder);
+      const hipLine = lineAngle(keypoints.left_hip, keypoints.right_hip);
+      const lineMismatch = angleDiff(shoulderLine, hipLine);
+      const bodyScale = shoulder && hip ? Math.max(1, Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y)) : Math.max(1, canvas.height * 0.25);
+      const lateralShift = shoulder && hip ? Math.abs(shoulder.x - hip.x) / bodyScale : 0;
+
+      const bent = trunk >= 20;
+      const twistedOrSideBent = lineMismatch >= 15 || lateralShift >= 0.28;
+      if (bent && twistedOrSideBent) return 4;
+      if (twistedOrSideBent) return 3;
+      if (bent) return 2;
+      return 1;
+    }
+
+    function isArmAtOrAboveShoulder(side) {
+      const shoulder = keypoints[`${side}_shoulder`];
+      const elbow = keypoints[`${side}_elbow`];
+      const wrist = keypoints[`${side}_wrist`];
+      if (!shoulder || (!elbow && !wrist)) return false;
+      const tolerance = Math.max(8, canvas.height * 0.015);
+      return (elbow && elbow.y <= shoulder.y + tolerance) || (wrist && wrist.y <= shoulder.y + tolerance);
+    }
+
+    function recommendOWASArmCode() {
+      const leftHigh = isArmAtOrAboveShoulder("left");
+      const rightHigh = isArmAtOrAboveShoulder("right");
+      if (leftHigh && rightHigh) return 3;
+      if (leftHigh || rightHigh) return 2;
+      return 1;
+    }
+
+    function recommendOWASLoadCode() {
+      const actual = Number(document.getElementById("actualLoad")?.value || 0);
+      if (actual > 20) return 3;
+      if (actual > 10) return 2;
+      return 1;
+    }
+
+    function recommendOWASLegCode() {
+      const leftHip = keypoints.left_hip;
+      const rightHip = keypoints.right_hip;
+      const leftKnee = keypoints.left_knee;
+      const rightKnee = keypoints.right_knee;
+      const leftAnkle = keypoints.left_ankle;
+      const rightAnkle = keypoints.right_ankle;
+      const shoulder = mid(keypoints.left_shoulder, keypoints.right_shoulder);
+      const hip = mid(leftHip, rightHip);
+      const ankleMid = mid(leftAnkle, rightAnkle);
+      const bodyScale = shoulder && hip
+        ? Math.max(1, Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y))
+        : Math.max(1, canvas.height * 0.25);
+
+      const hasLeftLeg = leftHip && leftKnee && leftAnkle;
+      const hasRightLeg = rightHip && rightKnee && rightAnkle;
+      if (!hasLeftLeg || !hasRightLeg) {
+        return angles.knee == null ? 2 : angles.knee > 70 ? 6 : angles.knee > 35 ? 4 : 2;
+      }
+
+      const leftKneeFlex = Math.abs(180 - angle3(leftHip, leftKnee, leftAnkle));
+      const rightKneeFlex = Math.abs(180 - angle3(rightHip, rightKnee, rightAnkle));
+      const maxKneeFlex = Math.max(leftKneeFlex, rightKneeFlex);
+      const minKneeFlex = Math.min(leftKneeFlex, rightKneeFlex);
+      const ankleYDiff = Math.abs(leftAnkle.y - rightAnkle.y);
+      const kneeYDiff = Math.abs(leftKnee.y - rightKnee.y);
+      const ankleXDiff = Math.abs(leftAnkle.x - rightAnkle.x);
+      const hipToAnkle = ankleMid && hip ? Math.max(1, Math.abs(ankleMid.y - hip.y)) : bodyScale * 1.8;
+      const seated = hipToAnkle < bodyScale * 1.15 && maxKneeFlex > 55;
+
+      const liftedFoot = ankleYDiff > bodyScale * 0.12;
+      const oneLegDominant = liftedFoot || kneeYDiff > bodyScale * 0.16;
+      const bothKneesBent = minKneeFlex > 25 && maxKneeFlex > 35;
+      const oneKneeBent = maxKneeFlex > 35;
+      const kneeNearFloor = Math.max(leftKnee.y, rightKnee.y) > Math.max(leftAnkle.y, rightAnkle.y) - bodyScale * 0.12;
+      const kneeling = kneeNearFloor && maxKneeFlex > 75;
+      const walkingOrStepping = oneLegDominant && ankleXDiff > bodyScale * 0.55 && maxKneeFlex < 55;
+
+      if (seated) return 1;
+      if (kneeling) return 5;
+      if (bothKneesBent && maxKneeFlex > 70) return 6;
+      if (walkingOrStepping) return 7;
+      if (oneLegDominant && oneKneeBent) return 5;
+      if (oneLegDominant) return 3;
+      if (bothKneesBent || maxKneeFlex > 45) return 4;
+      if (ankleXDiff > bodyScale * 0.7 && maxKneeFlex > 20) return 7;
+      return 2;
+    }
+
+    function firstPoint(...names) {
+      for (const name of names) {
+        if (keypoints[name]) return keypoints[name];
+      }
+      return null;
+    }
+
+    function nearestValue(value, options) {
+      return String(options.reduce((best, current) => (
+        Math.abs(current - value) < Math.abs(best - value) ? current : best
+      ), options[0]));
+    }
+
+    function setSelect(id, value) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.value = String(value);
+    }
+
+    function chooseActiveHand(hip, shoulder) {
+      const candidates = [
+        ["left", keypoints.left_wrist, keypoints.left_elbow],
+        ["right", keypoints.right_wrist, keypoints.right_elbow]
+      ].filter(([, wrist]) => wrist);
+      if (!candidates.length) return { side: null, wrist: null, elbow: null };
+      const bodyX = hip?.x ?? shoulder?.x ?? canvas.width / 2;
+      const bodyY = hip?.y ?? shoulder?.y ?? canvas.height / 2;
+      candidates.sort((a, b) => {
+        const aw = a[1], bw = b[1];
+        const aScore = Math.abs(aw.x - bodyX) + Math.max(0, aw.y - bodyY) * 0.35;
+        const bScore = Math.abs(bw.x - bodyX) + Math.max(0, bw.y - bodyY) * 0.35;
+        return bScore - aScore;
+      });
+      return { side: candidates[0][0], wrist: candidates[0][1], elbow: candidates[0][2] };
+    }
+
+    function recommendSnookInputs() {
+      const shoulder = mid(keypoints.left_shoulder, keypoints.right_shoulder);
+      const hip = mid(keypoints.left_hip, keypoints.right_hip);
+      const ankle = mid(keypoints.left_ankle, keypoints.right_ankle);
+      const activeHand = chooseActiveHand(hip, shoulder);
+      const wrist = activeHand.wrist || mid(keypoints.left_wrist, keypoints.right_wrist) || firstPoint("right_wrist", "left_wrist");
+      const elbow = activeHand.elbow || mid(keypoints.left_elbow, keypoints.right_elbow) || firstPoint("right_elbow", "left_elbow");
+
+      setSelect("snookGender", "male");
+      setSelect("population", "50");
+      setSelect("frequency", "300");
+      setSelect("distance", "7.6");
+      setSelect("forceKind", "initial");
+
+      let task = "lift";
+      let zone = "knuckleShoulder";
+      let bodyDistance = "34";
+      let verticalDistance = "51";
+      let handHeight = "95";
+      const notes = ["성별·작업인구·빈도는 사진만으로 확정할 수 없어 PDF 실습 기준값(남성, 50%tile, 5분마다)을 자동 적용했습니다."];
+
+      if (wrist && shoulder && hip) {
+        const torso = Math.max(1, Math.hypot(shoulder.x - hip.x, shoulder.y - hip.y));
+        const bodyX = hip.x;
+        const reachRatio = Math.abs(wrist.x - bodyX) / torso;
+        bodyDistance = reachRatio < 0.50 ? "34" : reachRatio < 0.90 ? "49" : "75";
+
+        if (wrist.y > hip.y + torso * 0.12) zone = "floorKnuckle";
+        else if (wrist.y < shoulder.y - torso * 0.12) zone = "shoulderReach";
+        else zone = "knuckleShoulder";
+
+        if (wrist.y > hip.y + torso * 0.18) handHeight = "64";
+        else if (wrist.y < shoulder.y - torso * 0.18) handHeight = "144";
+        else handHeight = "95";
+
+        if (ankle) {
+          const floorToShoulder = Math.max(1, ankle.y - shoulder.y);
+          const handFromFloorRatio = Math.max(0, Math.min(1.2, (ankle.y - wrist.y) / floorToShoulder));
+          const estimatedHandHeight = handFromFloorRatio * 95;
+          handHeight = nearestValue(estimatedHandHeight, [64, 95, 144]);
+        }
+
+        if (zone === "floorKnuckle" && (angles.trunk ?? 0) > 15) verticalDistance = "76";
+        else if (zone === "shoulderReach") verticalDistance = "25";
+        else verticalDistance = "51";
+
+        const forwardReach = elbow && wrist ? Math.abs(wrist.x - elbow.x) / torso : reachRatio;
+        const handLow = wrist.y > shoulder.y + torso * 0.22;
+        const handNearBody = reachRatio < 0.45;
+        const armExtended = (angles.arm ?? 0) > 100 || forwardReach > 0.55;
+        if ((angles.trunk ?? 0) > 20 || zone === "floorKnuckle" || handLow) {
+          task = "lift";
+          setSelect("distance", "7.6");
+        } else if (armExtended && !handNearBody) {
+          task = "push";
+          setSelect("distance", "7.6");
+        } else {
+          task = "carry";
+          setSelect("distance", "4.3");
+        }
+
+        const zoneOption = document.querySelector(`#zone option[value="${zone}"]`);
+        const zoneLabel = zoneOption ? zoneOption.textContent : zone;
+        notes.push(`관절점 기준 추정: 작업 손 ${activeHand.side === "left" ? "왼손" : activeHand.side === "right" ? "오른손" : "손목 중심"}, 손 위치 ${zoneLabel}, 중량물-몸 거리 ${bodyDistance}cm, 손 높이 ${handHeight}cm.`);
+      } else {
+        notes.push("손목·어깨·골반 관절점 일부가 부족해 Snook 작업조건은 기본값으로 자동 설정했습니다.");
+      }
+
+      setSelect("snookTask", task);
+      setSelect("bodyDistance", bodyDistance);
+      setSelect("verticalDistance", verticalDistance);
+      setSelect("zone", zone);
+      setSelect("handHeight", handHeight);
+
+      const note = document.getElementById("snookAutoNote");
+      if (note) {
+        note.textContent = `자동 설정: ${document.getElementById("snookTask").selectedOptions[0].text}, ${notes.join(" ")}`;
+      }
+    }
+
+    function getNumber(id) {
+      return Number(document.getElementById(id).value);
+    }
+
+    function evaluateOWAS() {
+      const back = getNumber("owasBack");
+      const arms = getNumber("owasArms");
+      const legs = getNumber("owasLegs");
+      const load = getNumber("owasLoad");
+      const ac = owasACMatrix[back][arms][legs - 1][load - 1];
+
+      const info = {
+        1: ["AC 1", "정상 범위", "현재 자세는 비교적 부담이 작습니다.", "var(--green)"],
+        2: ["AC 2", "개선 필요", "가까운 시일 내 자세 또는 작업 조건 개선이 필요합니다.", "var(--amber)"],
+        3: ["AC 3", "빠른 개선", "부담 자세입니다. 빠른 개선 조치가 필요합니다.", "var(--red)"],
+        4: ["AC 4", "즉시 개선", "매우 부담이 큰 자세입니다. 즉시 작업 방법을 개선해야 합니다.", "var(--critical)"]
+      }[ac];
+
+      const result = document.getElementById("owasResult");
+      result.style.setProperty("--result-color", info[3]);
+      result.innerHTML = `
+        <div class="kicker">OWAS 평가값 · Action Category <span class="status-chip">${info[1]}</span></div>
+        <div class="score">AC = ${ac}</div>
+        <p>${info[1]}: ${info[2]}</p>
+        <div class="result-meta">
+          <div class="meta-item"><span>자세 코드</span><b>${back}-${arms}-${legs}-${load}</b></div>
+          <div class="meta-item"><span>판정 기준</span><b>PDF AC 결정표</b></div>
+        </div>
+        <div class="note">OWAS 자세 코드: 허리 ${back}, 팔 ${arms}, 다리 ${legs}, 하중 ${load}. PDF 36페이지 AC 결정표 기준으로 산출합니다.</div>
+      `;
+
+      const summary = document.getElementById("owasSummary");
+      summary.style.setProperty("--summary-color", info[3]);
+      summary.innerHTML = `
+        <div class="summary-label">OWAS 평가값 <span class="status-chip">${info[1]}</span></div>
+        <div class="summary-value">AC = ${ac}</div>
+        <div class="summary-desc">코드 ${back}-${arms}-${legs}-${load} · ${info[2]}</div>
+      `;
+    }
+
+    function lookup(table, value) {
+      const keys = Object.keys(table).map(Number).sort((a, b) => a - b);
+      const v = Number(value);
+      if (v <= keys[0]) return table[keys[0]];
+      if (v >= keys[keys.length - 1]) return table[keys[keys.length - 1]];
+      for (let i = 0; i < keys.length - 1; i += 1) {
+        if (v >= keys[i] && v <= keys[i + 1]) {
+          const ratio = (v - keys[i]) / (keys[i + 1] - keys[i]);
+          return table[keys[i]] * (1 - ratio) + table[keys[i + 1]] * ratio;
+        }
+      }
+      return table[keys[0]];
+    }
+
+    function snookFactor(kind, value) {
+      const factors = {
+        population: {10: 1.35, 25: 1.18, 50: 1, 75: 0.82, 90: 0.68},
+        bodyDistance: {34: 1, 49: 0.9, 75: 0.78},
+        verticalDistance: {25: 1.05, 51: 1, 76: 0.9},
+        handHeight: {57: 0.84, 64: 0.9, 79: 0.94, 89: 0.96, 95: 1, 111: 0.96, 135: 0.9, 144: 0.84},
+        pushPullFrequency: {5: 0.78, 9: 0.82, 14: 0.88, 60: 0.95, 120: 0.98, 300: 1, 1800: 1.08, 28800: 1.18}
+      };
+      return factors[kind][Number(value)] ?? 1;
+    }
+
+    function evaluateSnook() {
+      const task = document.getElementById("snookTask").value;
+      const gender = document.getElementById("snookGender").value;
+      const actual = Math.max(0, Number(document.getElementById("actualLoad").value));
+      const population = document.getElementById("population").value;
+      const bodyDistance = document.getElementById("bodyDistance").value;
+      const verticalDistance = document.getElementById("verticalDistance").value;
+      const handHeight = document.getElementById("handHeight").value;
+      const forceKind = document.getElementById("forceKind").value;
+      const frequency = document.getElementById("frequency").value;
+      const frequencyText = document.getElementById("frequency").selectedOptions[0].text;
+      let allowed;
+      let basis;
+
+      if (task === "lift" || task === "lower") {
+        const zone = document.getElementById("zone").value;
+        allowed = lookup(snook[task][gender][zone], frequency)
+          * snookFactor("population", population)
+          * snookFactor("bodyDistance", bodyDistance)
+          * snookFactor("verticalDistance", verticalDistance);
+        basis = `${task === "lift" ? "올리기" : "내리기"} · ${population}%tile · ${bodyDistance}cm · 수직 ${verticalDistance}cm · ${frequencyText} · ${document.getElementById("zone").selectedOptions[0].text}`;
+      } else if (task === "push" || task === "pull") {
+        const distance = document.getElementById("distance").value;
+        allowed = lookup(snook[task][gender][forceKind], distance)
+          * snookFactor("population", population)
+          * snookFactor("handHeight", handHeight)
+          * snookFactor("pushPullFrequency", frequency);
+        basis = `${task === "push" ? "밀기" : "당기기"} · ${forceKind === "initial" ? "Initial force" : "Sustained force"} · ${population}%tile · 손높이 ${handHeight}cm · ${distance}m · ${frequencyText}`;
+      } else {
+        const distance = document.getElementById("distance").value;
+        allowed = lookup(snook.carry[gender], distance)
+          * snookFactor("population", population)
+          * snookFactor("handHeight", handHeight)
+          * snookFactor("pushPullFrequency", frequency);
+        basis = `운반 · ${population}%tile · 손높이 ${handHeight}cm · ${distance}m · ${frequencyText}`;
+      }
+
+      const ratio = allowed ? actual / allowed : 0;
+      let label = "허용치 이내";
+      let message = "현 작업은 작업물의 무게가 최대 허용무게보다 작으므로 안전함";
+      let color = "var(--green)";
+      if (ratio > 1) {
+        label = "허용치 초과";
+        message = "현 작업은 작업물의 무게가 최대 허용무게보다 크므로 즉시개선 요망";
+        color = "var(--critical)";
+      } else if (ratio > 0.9) {
+        label = "허용치 근접";
+        message = "현 작업은 권장무게에 근접하므로 작업조건 확인 및 관찰 필요";
+        color = "var(--amber)";
+      }
+
+      const result = document.getElementById("snookResult");
+      result.style.setProperty("--result-color", color);
+      result.innerHTML = `
+        <div class="kicker">Snook Table 평가값 <span class="status-chip">${label}</span></div>
+        <div class="score">권장무게 = ${allowed.toFixed(1)} kg</div>
+        <p>분석결과: ${message}</p>
+        <div class="result-meta">
+          <div class="meta-item"><span>실제값</span><b>${actual.toFixed(1)} kg</b></div>
+          <div class="meta-item"><span>비교율</span><b>${(ratio * 100).toFixed(0)}%</b></div>
+        </div>
+        <div class="note">실제 중량/힘 ${actual.toFixed(1)} kg · 비교율 ${(ratio * 100).toFixed(0)}% · ${basis}. PDF 58/61페이지 풀이 형식처럼 권장무게와 분석결과를 함께 표시합니다.</div>
+      `;
+
+      const summary = document.getElementById("snookSummary");
+      summary.style.setProperty("--summary-color", color);
+      summary.innerHTML = `
+        <div class="summary-label">Snook Table 평가값 <span class="status-chip">${label}</span></div>
+        <div class="summary-value">권장무게 = ${allowed.toFixed(1)} kg</div>
+        <div class="summary-desc">분석결과: ${message}. 실제값 ${actual.toFixed(1)} kg · 비교율 ${(ratio * 100).toFixed(0)}%</div>
+      `;
+    }
+
+    function updateResults() {
+      evaluateOWAS();
+      evaluateSnook();
+    }
+
+    document.getElementById("fileInput").addEventListener("change", event => {
+      const file = event.target.files[0];
+      useFile(file);
+    });
+
+    document.querySelector("label[for='fileInput']").addEventListener("keydown", event => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      document.getElementById("fileInput").click();
+    });
+
+    ["dragenter", "dragover"].forEach(type => {
+      dropZone.addEventListener(type, event => {
+        event.preventDefault();
+        event.stopPropagation();
+        dropZone.classList.add("dragging");
+        setStatus("드롭 준비", "사진 파일을 이 영역에 놓으면 자동 분석을 시작합니다.");
+      });
+    });
+
+    ["dragleave", "drop"].forEach(type => {
+      dropZone.addEventListener(type, event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (type === "dragleave" && dropZone.contains(event.relatedTarget)) return;
+        dropZone.classList.remove("dragging");
+      });
+    });
+
+    dropZone.addEventListener("drop", event => {
+      const file = event.dataTransfer.files[0];
+      useFile(file);
+    });
+
+    document.getElementById("detectBtn").addEventListener("click", analyzePose);
+    document.getElementById("manualModeBtn").addEventListener("click", () => {
+      if (!image) {
+        setStatus("수동 계측 불가", "먼저 사진을 넣어주세요.");
+        return;
+      }
+      manualMode = !manualMode;
+      manualPoints = [];
+      dropZone.classList.toggle("manual", manualMode);
+      document.getElementById("manualModeBtn").innerHTML = manualMode
+        ? '<i data-lucide="mouse-pointer-click"></i>끄기'
+        : '<i data-lucide="mouse-pointer-click"></i>켜기';
+      document.getElementById("manualModeBtn").setAttribute("aria-label", manualMode ? "수동 계측 모드 끄기" : "수동 계측 모드 켜기");
+      setStatus(manualMode ? "수동 계측 모드" : "수동 계측 종료", manualMode ? "캔버스에서 기준점을 순서대로 클릭하세요." : "자동 분석 결과 또는 마지막 수동값으로 평가합니다.");
+      manualHelpText();
+      renderScene();
+      lucide.createIcons();
+    });
+    document.getElementById("manualTarget").addEventListener("change", resetManualPoints);
+    document.getElementById("restoreAutoBtn").addEventListener("click", () => {
+      if (!Object.keys(keypoints).length) {
+        setStatus("복원 불가", "자동 관절 인식을 먼저 실행해야 자동 각도를 복원할 수 있습니다.");
+        return;
+      }
+      manualPoints = [];
+      learnedAngleOverrides = {};
+      learnedInputOverrides = captureAssessmentInputs();
+      calculateAngles();
+      recommendOWAS();
+      updateResults();
+      writeCachedAnalysis({ learnedAngleOverrides, learnedInputOverrides });
+      renderScene();
+      manualHelpText();
+      setStatus("자동 각도 복원", "수동 학습값을 지우고 자동 관절 인식 각도를 다시 저장했습니다.");
+    });
+    canvas.addEventListener("click", handleManualCanvasClick);
+    document.getElementById("sampleBtn").addEventListener("click", () => useImage("input_images/KakaoTalk_20260515_124241951.jpg"));
+    document.querySelectorAll("[data-demo]").forEach(button => {
+      button.addEventListener("click", () => useImage(button.dataset.demo));
+    });
+    document.getElementById("downloadBtn").addEventListener("click", () => {
+      const link = document.createElement("a");
+      link.download = "ergonomics_result.png";
+      link.href = canvas.toDataURL("image/png");
+      link.click();
+    });
+
+    document.getElementById("actualLoad").addEventListener("input", () => {
+      document.getElementById("owasLoad").value = String(recommendOWASLoadCode());
+      learnedInputOverrides = captureAssessmentInputs();
+      writeCachedAnalysis({ learnedInputOverrides });
+    });
+    document.getElementById("actualLoad").addEventListener("change", () => {
+      document.getElementById("owasLoad").value = String(recommendOWASLoadCode());
+      learnedInputOverrides = captureAssessmentInputs();
+      writeCachedAnalysis({ learnedInputOverrides });
+    });
+
+    document.querySelectorAll("select, input[type='number']").forEach(input => {
+      input.addEventListener("change", () => {
+        updateResults();
+        learnedInputOverrides = captureAssessmentInputs();
+        writeCachedAnalysis({ learnedInputOverrides });
+      });
+      input.addEventListener("input", () => {
+        updateResults();
+        learnedInputOverrides = captureAssessmentInputs();
+        writeCachedAnalysis({ learnedInputOverrides });
+      });
+    });
+
+    window.addEventListener("resize", () => {
+      if (!image) return;
+      if (Object.keys(keypoints).length) drawOverlay();
+      else drawBase();
+    });
+
+    populateOWAS();
+    updateResults();
+    lucide.createIcons();
+  </script>
+</body>
+</html>

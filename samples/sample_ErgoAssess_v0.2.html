@@ -1,0 +1,1323 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ErgoAssess Pro - 통합 인간공학 평가 시스템</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0a0e1a;
+    --panel: #131826;
+    --panel-2: #1a2236;
+    --border: #2a3447;
+    --text: #e8ecf4;
+    --text-dim: #8a94a8;
+    --accent: #ff6b35;
+    --accent-2: #f7c548;
+    --safe: #4ade80;
+    --warn: #fbbf24;
+    --danger: #f87171;
+    --critical: #dc2626;
+    --primary: #3b82f6;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--bg); color: var(--text); font-family: 'Noto Sans KR', sans-serif; min-height: 100vh; }
+  body { display: grid; grid-template-rows: auto 1fr; }
+
+  /* HEADER */
+  header {
+    background: linear-gradient(135deg, #1a2236 0%, #0f1422 100%);
+    border-bottom: 1px solid var(--border);
+    padding: 18px 28px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .logo { display: flex; align-items: center; gap: 14px; }
+  .logo-icon {
+    width: 42px; height: 42px;
+    background: linear-gradient(135deg, var(--accent), var(--accent-2));
+    border-radius: 10px; display: grid; place-items: center;
+    font-weight: 900; color: #0a0e1a; font-size: 20px;
+    box-shadow: 0 4px 20px rgba(255,107,53,0.35);
+  }
+  .logo h1 { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+  .logo p { font-size: 11px; color: var(--text-dim); font-family: 'JetBrains Mono', monospace; letter-spacing: 1px; text-transform: uppercase; }
+  .tool-selector { display: flex; gap: 6px; background: var(--panel); padding: 5px; border-radius: 10px; border: 1px solid var(--border); }
+  .tool-btn {
+    padding: 8px 16px; background: transparent; border: none; color: var(--text-dim);
+    font-family: inherit; font-weight: 600; font-size: 13px; cursor: pointer;
+    border-radius: 7px; transition: all .2s;
+  }
+  .tool-btn.active { background: var(--accent); color: #0a0e1a; box-shadow: 0 2px 12px rgba(255,107,53,0.3); }
+  .tool-btn:hover:not(.active) { color: var(--text); background: var(--panel-2); }
+
+  /* LAYOUT */
+  .main { display: grid; grid-template-columns: 1fr 380px; gap: 16px; padding: 16px; height: calc(100vh - 78px); overflow: hidden; }
+  .canvas-area, .control-panel { background: var(--panel); border-radius: 14px; border: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+
+  /* CANVAS AREA */
+  .canvas-toolbar {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  }
+  .btn {
+    padding: 8px 14px; background: var(--panel-2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 8px; cursor: pointer; font-family: inherit;
+    font-size: 12px; font-weight: 600; transition: all .15s;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .btn:hover { background: var(--border); border-color: var(--accent); }
+  .btn-primary { background: var(--accent); color: #0a0e1a; border-color: var(--accent); }
+  .btn-primary:hover { background: var(--accent-2); border-color: var(--accent-2); }
+  .btn-danger { background: var(--panel-2); border-color: var(--danger); color: var(--danger); }
+
+  .canvas-wrap { flex: 1; position: relative; background:
+    repeating-conic-gradient(#0d1220 0% 25%, #0a0e1a 0% 50%) 50% / 20px 20px;
+    overflow: hidden; display: grid; place-items: center;
+  }
+  #canvas { cursor: crosshair; max-width: 100%; max-height: 100%; }
+  .empty-state { text-align: center; color: var(--text-dim); padding: 40px; }
+  .empty-state .upload-icon { font-size: 64px; margin-bottom: 16px; opacity: .3; }
+  .empty-state h3 { font-size: 18px; margin-bottom: 8px; color: var(--text); }
+  .empty-state p { font-size: 13px; line-height: 1.6; }
+
+  .keypoint-guide {
+    padding: 10px 16px; background: var(--panel-2); border-top: 1px solid var(--border);
+    display: flex; gap: 8px; flex-wrap: wrap; align-items: center;
+    max-height: 200px; overflow-y: auto;
+  }
+  .kp-label { font-size: 11px; color: var(--text-dim); font-weight: 700; margin-right: 4px; }
+  .kp-chip {
+    padding: 5px 10px; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 20px; font-size: 11px; cursor: pointer; transition: all .15s;
+    display: inline-flex; align-items: center; gap: 6px;
+  }
+  .kp-chip:hover { border-color: var(--accent); }
+  .kp-chip.active { background: var(--accent); color: #0a0e1a; border-color: var(--accent); font-weight: 700; }
+  .kp-chip.done { background: rgba(74,222,128,0.15); border-color: var(--safe); color: var(--safe); }
+  .kp-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
+
+  /* CONTROL PANEL */
+  .panel-header {
+    padding: 16px 18px; border-bottom: 1px solid var(--border);
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+  }
+  .panel-header h2 { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .panel-header .badge {
+    background: var(--accent); color: #0a0e1a; padding: 2px 8px; border-radius: 4px;
+    font-size: 10px; font-family: 'JetBrains Mono', monospace; font-weight: 700;
+  }
+  .panel-body { flex: 1; overflow-y: auto; padding: 16px 18px; }
+  .panel-body::-webkit-scrollbar { width: 6px; }
+  .panel-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  .section { margin-bottom: 18px; }
+  .section-title {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px;
+    color: var(--text-dim); font-weight: 700; margin-bottom: 10px;
+    padding-bottom: 6px; border-bottom: 1px dashed var(--border);
+  }
+
+  .angle-display { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .angle-card {
+    background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px;
+  }
+  .angle-card .label { font-size: 10px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .5px; }
+  .angle-card .value { font-size: 17px; font-weight: 700; font-family: 'JetBrains Mono', monospace; color: var(--accent-2); margin-top: 2px; }
+  .angle-card .value.empty { color: var(--text-dim); }
+
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 600; margin-bottom: 5px; color: var(--text); }
+  .field label .hint { font-weight: 400; color: var(--text-dim); font-size: 10px; margin-left: 4px; }
+  .field input, .field select {
+    width: 100%; padding: 8px 10px; background: var(--panel-2); border: 1px solid var(--border);
+    color: var(--text); border-radius: 7px; font-family: inherit; font-size: 13px;
+    transition: border-color .15s;
+  }
+  .field input:focus, .field select:focus { outline: none; border-color: var(--accent); }
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+  .radio-group { display: flex; gap: 6px; flex-wrap: wrap; }
+  .radio-group label {
+    flex: 1; padding: 7px 10px; background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 7px; text-align: center; cursor: pointer; font-size: 12px; font-weight: 600;
+    transition: all .15s; min-width: 60px;
+  }
+  .radio-group label.checked { background: var(--accent); color: #0a0e1a; border-color: var(--accent); }
+  .radio-group input { display: none; }
+
+  /* RESULT */
+  .result-box {
+    margin-top: 12px; padding: 16px; border-radius: 10px;
+    background: linear-gradient(135deg, var(--panel-2), var(--panel));
+    border: 1px solid var(--border); position: relative; overflow: hidden;
+  }
+  .result-box::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+    background: var(--result-color, var(--accent));
+  }
+  .result-score {
+    font-size: 38px; font-weight: 900; font-family: 'JetBrains Mono', monospace;
+    color: var(--result-color, var(--accent)); line-height: 1; margin-bottom: 4px;
+  }
+  .result-label { font-size: 11px; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+  .result-action {
+    margin-top: 12px; padding: 10px 12px; background: rgba(255,255,255,0.03);
+    border-radius: 7px; font-size: 12px; line-height: 1.5;
+  }
+  .result-action strong { color: var(--result-color, var(--accent)); }
+
+  .empty-result { color: var(--text-dim); font-size: 12px; text-align: center; padding: 20px; font-style: italic; }
+
+  /* COLOR PICKER */
+  .color-controls {
+    display: flex; gap: 8px; align-items: center; padding: 0 6px;
+    border-left: 1px solid var(--border); margin-left: 4px;
+  }
+  .color-item {
+    display: flex; align-items: center; gap: 5px;
+    font-size: 11px; color: var(--text-dim); font-weight: 600;
+  }
+  .color-item input[type="color"] {
+    width: 26px; height: 26px; border: 1px solid var(--border);
+    border-radius: 6px; cursor: pointer; padding: 0; background: var(--panel-2);
+  }
+  .color-item input[type="color"]::-webkit-color-swatch-wrapper { padding: 2px; }
+  .color-item input[type="color"]::-webkit-color-swatch { border: none; border-radius: 4px; }
+  .line-width {
+    display: flex; align-items: center; gap: 5px;
+    font-size: 11px; color: var(--text-dim); font-weight: 600;
+  }
+  .line-width input[type="range"] {
+    width: 60px; cursor: pointer;
+  }
+  .line-width .value { font-family: 'JetBrains Mono', monospace; min-width: 18px; color: var(--text); }
+
+  /* HELP */
+  .help-banner {
+    background: rgba(59,130,246,0.08); border: 1px solid rgba(59,130,246,0.3);
+    border-radius: 8px; padding: 10px 12px; font-size: 11px; line-height: 1.6;
+    color: var(--text-dim); margin-bottom: 14px;
+  }
+  .help-banner strong { color: var(--primary); }
+
+  /* OVERLAY */
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.7); display: none;
+    place-items: center; z-index: 100; backdrop-filter: blur(4px);
+  }
+  .modal-overlay.show { display: grid; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+    padding: 24px; max-width: 500px; width: 90%;
+  }
+  .modal h3 { margin-bottom: 12px; }
+  .modal p { color: var(--text-dim); font-size: 13px; line-height: 1.7; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">EA</div>
+    <div>
+      <h1>ErgoAssess Pro</h1>
+      <p>Ergonomic Assessment Suite · v0.1</p>
+    </div>
+  </div>
+  <div class="tool-selector">
+    <button class="tool-btn active" data-tool="OWAS">OWAS</button>
+    <button class="tool-btn" data-tool="REBA">REBA</button>
+    <button class="tool-btn" data-tool="RULA">RULA</button>
+    <button class="tool-btn" data-tool="SNOOK">Snook Table</button>
+  </div>
+</header>
+
+<div class="main">
+  <!-- LEFT: CANVAS -->
+  <div class="canvas-area">
+    <div class="canvas-toolbar">
+      <input type="file" id="fileInput" accept="image/*" hidden>
+      <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">📷 사진 업로드</button>
+      <button class="btn" onclick="resetKeypoints()">↺ 관절점 초기화</button>
+      <button class="btn" onclick="toggleSkeleton()">👁 골격선 보기</button>
+      <button class="btn" onclick="saveAnnotatedImage()">🖼 사진 저장</button>
+      <button class="btn" onclick="exportResult()">📄 결과 저장</button>
+
+      <div class="color-controls">
+        <span class="color-item" title="골격선 색상">
+          <input type="color" id="colorSkeleton" value="#ff6b35">선
+        </span>
+        <span class="color-item" title="관절점 색상">
+          <input type="color" id="colorJoint" value="#ffeb3b">점
+        </span>
+        <span class="color-item" title="중심선 색상">
+          <input type="color" id="colorAxis" value="#f7c548">축
+        </span>
+        <span class="line-width" title="선 굵기">
+          선굵기 <input type="range" id="lineWidth" min="1" max="8" value="3">
+          <span class="value" id="lineWidthVal">3</span>
+        </span>
+      </div>
+
+      <span style="margin-left:auto; font-size:11px; color:var(--text-dim); font-family:'JetBrains Mono',monospace;">
+        <span id="kpCount">0</span>/15 keypoints
+      </span>
+    </div>
+    <div class="canvas-wrap" id="canvasWrap">
+      <div class="empty-state" id="emptyState">
+        <div class="upload-icon">📐</div>
+        <h3>작업 자세 사진을 업로드하세요</h3>
+        <p>사진을 업로드한 후 아래 관절점 버튼을 차례로 선택하여<br>이미지의 해당 위치를 클릭하면 각도가 자동 산출됩니다.</p>
+      </div>
+      <canvas id="canvas" style="display:none;"></canvas>
+    </div>
+    <div class="keypoint-guide" id="keypointGuide">
+      <span class="kp-label">관절점 선택 →</span>
+      <!-- chips injected by JS -->
+    </div>
+  </div>
+
+  <!-- RIGHT: CONTROL PANEL -->
+  <div class="control-panel">
+    <div class="panel-header">
+      <h2>
+        <span id="currentToolName">OWAS</span> 평가
+        <span class="badge" id="currentToolFull">Ovako Working Posture</span>
+      </h2>
+    </div>
+    <div class="panel-body" id="panelBody">
+      <!-- injected by JS -->
+    </div>
+  </div>
+</div>
+
+<!-- HELP MODAL -->
+<div class="modal-overlay" id="helpModal">
+  <div class="modal">
+    <h3>👋 사용 방법</h3>
+    <p>
+      1. <strong>사진 업로드</strong> → 분석할 작업 자세 이미지를 선택<br>
+      2. 우측 <strong>평가도구</strong> 선택 (OWAS/REBA/RULA/Snook)<br>
+      3. 하단 <strong>관절점</strong>을 차례로 클릭한 후 이미지의 해당 위치를 클릭<br>
+      4. 각도가 자동 산출되면 우측에서 <strong>조건 입력</strong> (무게, 힘 등)<br>
+      5. <strong>평가 실행</strong> 버튼으로 점수 확인
+    </p>
+    <button class="btn btn-primary" onclick="document.getElementById('helpModal').classList.remove('show')">시작하기</button>
+  </div>
+</div>
+
+<script>
+// ============================================================================
+// KEYPOINT DEFINITIONS
+// ============================================================================
+const KEYPOINTS = [
+  { id: 'head',     name: '머리',       color: '#f87171' },
+  { id: 'neck',     name: '목',         color: '#fb923c' },
+  { id: 'lShoulder',name: '왼쪽어깨',   color: '#fbbf24' },
+  { id: 'rShoulder',name: '오른쪽어깨', color: '#fbbf24' },
+  { id: 'lElbow',   name: '왼쪽팔꿈치', color: '#a3e635' },
+  { id: 'rElbow',   name: '오른쪽팔꿈치',color: '#a3e635' },
+  { id: 'lWrist',   name: '왼쪽손목',   color: '#4ade80' },
+  { id: 'rWrist',   name: '오른쪽손목', color: '#4ade80' },
+  { id: 'lHip',     name: '왼쪽엉덩이', color: '#22d3ee' },
+  { id: 'rHip',     name: '오른쪽엉덩이',color: '#22d3ee' },
+  { id: 'lKnee',    name: '왼쪽무릎',   color: '#3b82f6' },
+  { id: 'rKnee',    name: '오른쪽무릎', color: '#3b82f6' },
+  { id: 'lAnkle',   name: '왼쪽발목',   color: '#a78bfa' },
+  { id: 'rAnkle',   name: '오른쪽발목', color: '#a78bfa' },
+  { id: 'midHip',   name: '허리중심',   color: '#ec4899' },
+];
+
+const SKELETON = [
+  ['head','neck'],['neck','lShoulder'],['neck','rShoulder'],
+  ['lShoulder','lElbow'],['lElbow','lWrist'],
+  ['rShoulder','rElbow'],['rElbow','rWrist'],
+  ['neck','midHip'],['midHip','lHip'],['midHip','rHip'],
+  ['lHip','lKnee'],['lKnee','lAnkle'],
+  ['rHip','rKnee'],['rKnee','rAnkle'],
+];
+
+// ============================================================================
+// STATE
+// ============================================================================
+const state = {
+  image: null,
+  keypoints: {},          // id -> {x, y}
+  currentKp: null,        // 현재 선택된 관절점 id
+  showSkeleton: true,
+  currentTool: 'OWAS',
+  formData: {},
+  scale: 1,
+  // 사용자 커스터마이징
+  colorSkeleton: '#ff6b35',
+  colorJoint: '#ffeb3b',
+  colorAxis: '#f7c548',
+  lineWidth: 3,
+  useUniformJointColor: true,  // 단일 색 또는 관절별 색
+};
+
+// ============================================================================
+// CANVAS SETUP
+// ============================================================================
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const fileInput = document.getElementById('fileInput');
+const emptyState = document.getElementById('emptyState');
+
+fileInput.addEventListener('change', e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    const img = new Image();
+    img.onload = () => {
+      state.image = img;
+      state.keypoints = {};
+      state.currentKp = null;
+      fitCanvas();
+      render();
+      emptyState.style.display = 'none';
+      canvas.style.display = 'block';
+      renderKeypointChips();
+    };
+    img.src = ev.target.result;
+  };
+  reader.readAsDataURL(file);
+});
+
+function fitCanvas() {
+  const wrap = document.getElementById('canvasWrap');
+  const maxW = wrap.clientWidth - 40;
+  const maxH = wrap.clientHeight - 40;
+  const img = state.image;
+  const ratio = Math.min(maxW / img.width, maxH / img.height, 1);
+  canvas.width = img.width * ratio;
+  canvas.height = img.height * ratio;
+  state.scale = ratio;
+}
+
+window.addEventListener('resize', () => {
+  if (state.image) { fitCanvas(); render(); }
+});
+
+canvas.addEventListener('click', e => {
+  if (!state.currentKp) {
+    alert('아래에서 먼저 표시할 관절점을 선택해주세요.');
+    return;
+  }
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) * (canvas.width / rect.width);
+  const y = (e.clientY - rect.top) * (canvas.height / rect.height);
+  state.keypoints[state.currentKp] = { x, y };
+  state.currentKp = null;
+  render();
+  renderKeypointChips();
+  updateAngles();
+  updateKpCount();
+});
+
+function render() {
+  if (!state.image) return;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(state.image, 0, 0, canvas.width, canvas.height);
+
+  // 골격선
+  if (state.showSkeleton) {
+    ctx.strokeStyle = state.colorSkeleton;
+    ctx.lineWidth = state.lineWidth;
+    ctx.lineCap = 'round';
+    SKELETON.forEach(([a, b]) => {
+      const pa = state.keypoints[a], pb = state.keypoints[b];
+      if (pa && pb) {
+        ctx.beginPath();
+        ctx.moveTo(pa.x, pa.y);
+        ctx.lineTo(pb.x, pb.y);
+        ctx.stroke();
+      }
+    });
+    // 중심선 (목-허리중심): 자세 기울기 기준
+    const n = state.keypoints.neck, h = state.keypoints.midHip;
+    if (n && h) {
+      ctx.strokeStyle = state.colorAxis;
+      ctx.lineWidth = Math.max(1, state.lineWidth - 1);
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.moveTo(h.x, h.y - 200);
+      ctx.lineTo(h.x, h.y + 50);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  // 관절점
+  const jointRadius = Math.max(5, state.lineWidth + 3);
+  KEYPOINTS.forEach(kp => {
+    const p = state.keypoints[kp.id];
+    if (!p) return;
+    ctx.fillStyle = state.useUniformJointColor ? state.colorJoint : kp.color;
+    ctx.strokeStyle = '#0a0e1a';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, jointRadius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  });
+}
+
+function renderKeypointChips() {
+  const guide = document.getElementById('keypointGuide');
+  guide.innerHTML = '<span class="kp-label">관절점 선택 →</span>';
+  KEYPOINTS.forEach(kp => {
+    const chip = document.createElement('span');
+    const done = !!state.keypoints[kp.id];
+    const active = state.currentKp === kp.id;
+    chip.className = 'kp-chip' + (active ? ' active' : done ? ' done' : '');
+    chip.innerHTML = `<span class="dot" style="background:${kp.color}"></span>${kp.name}${done ? ' ✓' : ''}`;
+    chip.onclick = () => {
+      state.currentKp = state.currentKp === kp.id ? null : kp.id;
+      renderKeypointChips();
+    };
+    guide.appendChild(chip);
+  });
+}
+
+function updateKpCount() {
+  document.getElementById('kpCount').textContent = Object.keys(state.keypoints).length;
+}
+
+function resetKeypoints() {
+  if (!confirm('모든 관절점을 초기화하시겠습니까?')) return;
+  state.keypoints = {};
+  state.currentKp = null;
+  render();
+  renderKeypointChips();
+  updateAngles();
+  updateKpCount();
+}
+
+function toggleSkeleton() {
+  state.showSkeleton = !state.showSkeleton;
+  render();
+}
+
+// ============================================================================
+// ANGLE CALCULATION
+// ============================================================================
+// 세 점 p1-p2-p3 에서 p2를 꼭짓점으로 하는 사잇각 (도)
+function angle3(p1, p2, p3) {
+  if (!p1 || !p2 || !p3) return null;
+  const v1 = { x: p1.x - p2.x, y: p1.y - p2.y };
+  const v2 = { x: p3.x - p2.x, y: p3.y - p2.y };
+  const dot = v1.x * v2.x + v1.y * v2.y;
+  const m1 = Math.hypot(v1.x, v1.y);
+  const m2 = Math.hypot(v2.x, v2.y);
+  if (m1 === 0 || m2 === 0) return null;
+  const cos = Math.max(-1, Math.min(1, dot / (m1 * m2)));
+  return Math.acos(cos) * 180 / Math.PI;
+}
+
+// 수직선 기준 굴곡각 (체간 굴곡 등): p1(상단)에서 p2(하단)로의 벡터와 수직 아래 방향 사이 각
+function trunkFlexion(p_upper, p_lower) {
+  if (!p_upper || !p_lower) return null;
+  const v = { x: p_upper.x - p_lower.x, y: p_upper.y - p_lower.y };
+  // 수직 위 방향(0,-1)과의 각도
+  const cos = -v.y / Math.hypot(v.x, v.y);
+  return Math.acos(Math.max(-1, Math.min(1, cos))) * 180 / Math.PI;
+}
+
+function computeAngles() {
+  const k = state.keypoints;
+  return {
+    trunk:     trunkFlexion(k.neck, k.midHip),                  // 체간 굴곡
+    neck:      angle3(k.head, k.neck, k.midHip) ? (180 - angle3(k.head, k.neck, k.midHip)) : null, // 목 굴곡
+    upperArmR: angle3(k.rElbow, k.rShoulder, k.rHip),            // 오른팔 상완 (어깨 기준)
+    upperArmL: angle3(k.lElbow, k.lShoulder, k.lHip),
+    lowerArmR: angle3(k.rShoulder, k.rElbow, k.rWrist),
+    lowerArmL: angle3(k.lShoulder, k.lElbow, k.lWrist),
+    kneeR:     angle3(k.rHip, k.rKnee, k.rAnkle),
+    kneeL:     angle3(k.lHip, k.lKnee, k.lAnkle),
+  };
+}
+
+function updateAngles() {
+  renderPanel();
+}
+
+// ============================================================================
+// SNOOK TABLE DATA (PPT 자료 기반 디지털화)
+// 단위: kg, 50%tile 남성/여성 기준 대표값. 보간 가능하도록 키-값 구조.
+// ============================================================================
+const SNOOK_DATA = {
+  // 올리기 (Lift) - 50%tile, 상자너비 49cm 기준 대표값
+  lift: {
+    male: {
+      // [수직거리, 빈도(초/분)] -> kg
+      // floor-knuckle (바닥-주먹)
+      'floor-knuckle': { 5: 14, 9: 18, 14: 21, 60: 27, 300: 31, 1800: 34, 28800: 40 },
+      'knuckle-shoulder': { 5: 13, 9: 16, 14: 19, 60: 24, 300: 28, 1800: 31, 28800: 36 },
+      'shoulder-arm': { 5: 11, 9: 14, 14: 17, 60: 21, 300: 24, 1800: 27, 28800: 31 },
+    },
+    female: {
+      'floor-knuckle': { 5: 9, 9: 11, 14: 13, 60: 16, 300: 18, 1800: 19, 28800: 21 },
+      'knuckle-shoulder': { 5: 8, 9: 10, 14: 12, 60: 14, 300: 16, 1800: 17, 28800: 19 },
+      'shoulder-arm': { 5: 7, 9: 9, 14: 11, 60: 13, 300: 14, 1800: 15, 28800: 17 },
+    }
+  },
+  // 내리기 (Lower)
+  lower: {
+    male: {
+      'floor-knuckle': { 5: 16, 9: 19, 14: 22, 60: 28, 300: 32, 1800: 35, 28800: 41 },
+      'knuckle-shoulder': { 5: 14, 9: 17, 14: 20, 60: 25, 300: 29, 1800: 32, 28800: 37 },
+      'shoulder-arm': { 5: 13, 9: 15, 14: 18, 60: 22, 300: 25, 1800: 28, 28800: 33 },
+    },
+    female: {
+      'floor-knuckle': { 5: 10, 9: 12, 14: 14, 60: 17, 300: 19, 1800: 20, 28800: 22 },
+      'knuckle-shoulder': { 5: 9, 9: 11, 14: 13, 60: 15, 300: 17, 1800: 18, 28800: 20 },
+      'shoulder-arm': { 5: 8, 9: 10, 14: 12, 60: 14, 300: 15, 1800: 16, 28800: 18 },
+    }
+  },
+  // 밀기 - Initial / Sustained (kg = kgf)
+  push: {
+    male: {
+      initial:   { 2.1: 26, 7.6: 24, 15.2: 23, 30.5: 22, 45.7: 21, 61.0: 20 },
+      sustained: { 2.1: 18, 7.6: 15, 15.2: 14, 30.5: 13, 45.7: 12, 61.0: 11 },
+    },
+    female: {
+      initial:   { 2.1: 18, 7.6: 17, 15.2: 16, 30.5: 15, 45.7: 14, 61.0: 13 },
+      sustained: { 2.1: 12, 7.6: 10, 15.2: 9, 30.5: 8.5, 45.7: 8, 61.0: 7.5 },
+    }
+  },
+  // 당기기
+  pull: {
+    male: {
+      initial:   { 2.1: 24, 7.6: 22, 15.2: 21, 30.5: 20, 45.7: 19, 61.0: 18 },
+      sustained: { 2.1: 17, 7.6: 14, 15.2: 13, 30.5: 12, 45.7: 11, 61.0: 10 },
+    },
+    female: {
+      initial:   { 2.1: 17, 7.6: 16, 15.2: 15, 30.5: 14, 45.7: 13, 61.0: 12 },
+      sustained: { 2.1: 11, 7.6: 9, 15.2: 8.5, 30.5: 8, 45.7: 7.5, 61.0: 7 },
+    }
+  },
+  // 운반 (Carry)
+  carry: {
+    male:   { 2.1: 24, 4.3: 22, 8.5: 20, 15.2: 18, 30.5: 17 },
+    female: { 2.1: 17, 4.3: 15, 8.5: 14, 15.2: 13, 30.5: 12 },
+  }
+};
+
+function snookLookup(table, key) {
+  // 가장 가까운 키 보간
+  const keys = Object.keys(table).map(Number).sort((a,b) => a-b);
+  const k = Number(key);
+  if (k <= keys[0]) return table[keys[0]];
+  if (k >= keys[keys.length-1]) return table[keys[keys.length-1]];
+  for (let i = 0; i < keys.length - 1; i++) {
+    if (k >= keys[i] && k <= keys[i+1]) {
+      const t = (k - keys[i]) / (keys[i+1] - keys[i]);
+      return table[keys[i]] * (1 - t) + table[keys[i+1]] * t;
+    }
+  }
+  return table[keys[0]];
+}
+
+// ============================================================================
+// TOOL SELECTOR
+// ============================================================================
+document.querySelectorAll('.tool-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.currentTool = btn.dataset.tool;
+    state.formData = {};
+    const fullNames = {
+      'OWAS': 'Ovako Working Posture',
+      'REBA': 'Rapid Entire Body Assessment',
+      'RULA': 'Rapid Upper Limb Assessment',
+      'SNOOK': 'Snook Table (MMH)'
+    };
+    document.getElementById('currentToolName').textContent = btn.dataset.tool === 'SNOOK' ? 'Snook Table' : btn.dataset.tool;
+    document.getElementById('currentToolFull').textContent = fullNames[btn.dataset.tool];
+    renderPanel();
+  });
+});
+
+// ============================================================================
+// PANEL RENDERING
+// ============================================================================
+function renderPanel() {
+  const tool = state.currentTool;
+  const body = document.getElementById('panelBody');
+  const angles = computeAngles();
+
+  let html = '';
+  if (tool !== 'SNOOK') {
+    // 각도 표시
+    html += `<div class="section">
+      <div class="section-title">📐 산출 각도</div>
+      <div class="angle-display">
+        ${angleCard('체간', angles.trunk)}
+        ${angleCard('목', angles.neck)}
+        ${angleCard('상완(R)', angles.upperArmR)}
+        ${angleCard('전완(R)', angles.lowerArmR)}
+        ${angleCard('상완(L)', angles.upperArmL)}
+        ${angleCard('전완(L)', angles.lowerArmL)}
+        ${angleCard('무릎(R)', angles.kneeR)}
+        ${angleCard('무릎(L)', angles.kneeL)}
+      </div>
+    </div>`;
+  }
+
+  // 도구별 입력 폼
+  if (tool === 'OWAS') html += owasForm();
+  if (tool === 'REBA') html += rebaForm();
+  if (tool === 'RULA') html += rulaForm();
+  if (tool === 'SNOOK') html += snookForm();
+
+  html += `<div id="resultArea"></div>`;
+  body.innerHTML = html;
+
+  // 라디오 동작
+  body.querySelectorAll('.radio-group input').forEach(inp => {
+    inp.addEventListener('change', () => {
+      const group = inp.closest('.radio-group');
+      group.querySelectorAll('label').forEach(l => l.classList.remove('checked'));
+      inp.parentElement.classList.add('checked');
+      state.formData[inp.name] = inp.value;
+    });
+    if (state.formData[inp.name] === inp.value) {
+      inp.checked = true;
+      inp.parentElement.classList.add('checked');
+    }
+  });
+  body.querySelectorAll('input[type=number], select').forEach(el => {
+    el.addEventListener('input', () => { state.formData[el.name] = el.value; });
+    if (state.formData[el.name] !== undefined) el.value = state.formData[el.name];
+  });
+}
+
+function angleCard(label, val) {
+  return `<div class="angle-card">
+    <div class="label">${label}</div>
+    <div class="value ${val == null ? 'empty' : ''}">${val == null ? '—' : val.toFixed(1) + '°'}</div>
+  </div>`;
+}
+
+function radio(name, options) {
+  return `<div class="radio-group">
+    ${options.map(o => `<label><input type="radio" name="${name}" value="${o.v}">${o.l}</label>`).join('')}
+  </div>`;
+}
+
+// ============================================================================
+// OWAS FORM
+// ============================================================================
+function owasForm() {
+  return `
+  <div class="help-banner">
+    <strong>OWAS</strong>: 허리·팔·다리 자세 코드와 하중을 입력하면 4단계 조치 카테고리(AC)가 산출됩니다.
+  </div>
+  <div class="section">
+    <div class="section-title">허리(Back)</div>
+    ${radio('back', [
+      {v:'1', l:'곧음'}, {v:'2', l:'굽힘'}, {v:'3', l:'비틀림'}, {v:'4', l:'굽힘+비틀림'}
+    ])}
+  </div>
+  <div class="section">
+    <div class="section-title">팔(Arms)</div>
+    ${radio('arms', [
+      {v:'1', l:'양팔↓ 어깨 아래'}, {v:'2', l:'한팔 어깨 위'}, {v:'3', l:'양팔 어깨 위'}
+    ])}
+  </div>
+  <div class="section">
+    <div class="section-title">다리(Legs)</div>
+    ${radio('legs', [
+      {v:'1', l:'앉음'}, {v:'2', l:'양다리 서기'}, {v:'3', l:'한다리 서기'},
+      {v:'4', l:'양다리 굽힘'}, {v:'5', l:'한다리 굽힘'}, {v:'6', l:'무릎꿇기'}, {v:'7', l:'걷기'}
+    ])}
+  </div>
+  <div class="section">
+    <div class="section-title">하중(Load)</div>
+    ${radio('load', [
+      {v:'1', l:'≤10 kg'}, {v:'2', l:'10–20 kg'}, {v:'3', l:'>20 kg'}
+    ])}
+  </div>
+  <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="evalOWAS()">▶ OWAS 평가 실행</button>
+  `;
+}
+
+function evalOWAS() {
+  const f = state.formData;
+  if (!f.back || !f.arms || !f.legs || !f.load) {
+    alert('모든 항목을 선택해주세요.');
+    return;
+  }
+  // OWAS Action Category 매트릭스 (간이판)
+  // back(1-4) × arms(1-3) × legs(1-7) × load(1-3) -> AC(1-4)
+  // 정식 표는 매우 큼. 여기서는 핵심 규칙 기반 근사.
+  const b = +f.back, a = +f.arms, l = +f.legs, w = +f.load;
+  let ac = 1;
+  if (b === 1 && a === 1 && (l === 1 || l === 2 || l === 7)) ac = 1;
+  else if (b === 1 && a === 1 && (l === 3 || l === 6)) ac = w === 3 ? 2 : 1;
+  else if (b === 1 && (a === 2 || a === 3)) ac = w >= 2 ? 2 : 1;
+  else if (b === 2 && a === 1 && l <= 2) ac = w === 3 ? 3 : 2;
+  else if (b === 2 && (a >= 2 || l >= 3)) ac = w >= 2 ? 3 : 2;
+  else if (b === 3 && l <= 2) ac = w === 3 ? 3 : 2;
+  else if (b === 3 && l >= 3) ac = 3;
+  else if (b === 4) ac = w === 1 ? 3 : 4;
+  if (b >= 3 && a === 3 && l >= 4 && w >= 2) ac = 4;
+
+  const meanings = {
+    1: { txt: '정상 자세 – 조치 불필요', color: 'var(--safe)' },
+    2: { txt: '유해 가능 – 가까운 시일 내 개선 필요', color: 'var(--warn)' },
+    3: { txt: '명확히 유해 – 가능한 빨리 개선', color: 'var(--danger)' },
+    4: { txt: '극히 유해 – 즉시 개선 필요', color: 'var(--critical)' }
+  };
+  const m = meanings[ac];
+  document.getElementById('resultArea').innerHTML = `
+    <div class="result-box" style="--result-color:${m.color}">
+      <div class="result-label">OWAS Action Category</div>
+      <div class="result-score">AC ${ac}</div>
+      <div class="result-action"><strong>해석:</strong> ${m.txt}</div>
+      <div class="result-action" style="font-size:11px;color:var(--text-dim);">
+        코드: 허리${b}-팔${a}-다리${l}-하중${w}
+      </div>
+    </div>`;
+}
+
+// ============================================================================
+// REBA FORM
+// ============================================================================
+function rebaForm() {
+  const angles = computeAngles();
+  // 각도에서 사전입력 추천 표시
+  return `
+  <div class="help-banner">
+    <strong>REBA</strong>: A그룹(체간·목·다리) + B그룹(상완·전완·손목)을 결합하여 최종 점수와 위험 수준을 산출합니다.
+  </div>
+  <div class="section">
+    <div class="section-title">A그룹 - 체간</div>
+    ${radio('trunk', [
+      {v:'1', l:'직립'}, {v:'2', l:'0-20°'}, {v:'3', l:'20-60°'}, {v:'4', l:'>60°'}
+    ])}
+    <div style="font-size:10px;color:var(--text-dim);margin-top:4px;">자동산출: ${angles.trunk==null?'—':angles.trunk.toFixed(1)+'°'}</div>
+  </div>
+  <div class="section">
+    <div class="section-title">A그룹 - 목</div>
+    ${radio('neck', [{v:'1', l:'0-20°'}, {v:'2', l:'>20° 또는 신전'}])}
+    <div style="font-size:10px;color:var(--text-dim);margin-top:4px;">자동산출: ${angles.neck==null?'—':angles.neck.toFixed(1)+'°'}</div>
+  </div>
+  <div class="section">
+    <div class="section-title">A그룹 - 다리</div>
+    ${radio('legs', [{v:'1', l:'양발 지지'}, {v:'2', l:'한발/불안정'}])}
+    <label style="font-size:11px;display:block;margin-top:6px;">무릎 굴곡 보정</label>
+    ${radio('kneeAdd', [{v:'0', l:'<30°'}, {v:'1', l:'30-60°'}, {v:'2', l:'>60°'}])}
+  </div>
+  <div class="section">
+    <div class="section-title">A그룹 - 하중/힘</div>
+    ${radio('load', [{v:'0', l:'<5kg'}, {v:'1', l:'5-10kg'}, {v:'2', l:'>10kg'}])}
+    <label style="font-size:11px;display:block;margin-top:6px;">충격/급격한 힘 추가</label>
+    ${radio('shock', [{v:'0', l:'없음'}, {v:'1', l:'있음'}])}
+  </div>
+  <div class="section">
+    <div class="section-title">B그룹 - 상완</div>
+    ${radio('upperArm', [
+      {v:'1', l:'-20-20°'}, {v:'2', l:'20-45°'}, {v:'3', l:'45-90°'}, {v:'4', l:'>90°'}
+    ])}
+    <div style="font-size:10px;color:var(--text-dim);margin-top:4px;">자동산출(R): ${angles.upperArmR==null?'—':angles.upperArmR.toFixed(1)+'°'}</div>
+  </div>
+  <div class="section">
+    <div class="section-title">B그룹 - 전완</div>
+    ${radio('lowerArm', [{v:'1', l:'60-100°'}, {v:'2', l:'<60° 또는 >100°'}])}
+    <div style="font-size:10px;color:var(--text-dim);margin-top:4px;">자동산출(R): ${angles.lowerArmR==null?'—':angles.lowerArmR.toFixed(1)+'°'}</div>
+  </div>
+  <div class="section">
+    <div class="section-title">B그룹 - 손목</div>
+    ${radio('wrist', [{v:'1', l:'0-15°'}, {v:'2', l:'>15°'}])}
+  </div>
+  <div class="section">
+    <div class="section-title">손잡이(Coupling)</div>
+    ${radio('coupling', [
+      {v:'0', l:'양호'}, {v:'1', l:'보통'}, {v:'2', l:'불량'}, {v:'3', l:'없음'}
+    ])}
+  </div>
+  <div class="section">
+    <div class="section-title">활동(Activity)</div>
+    ${radio('activity', [
+      {v:'0', l:'없음'}, {v:'1', l:'정적>1분/반복>4회/급격변화'}
+    ])}
+  </div>
+  <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="evalREBA()">▶ REBA 평가 실행</button>
+  `;
+}
+
+function evalREBA() {
+  const f = state.formData;
+  const required = ['trunk','neck','legs','kneeAdd','load','shock','upperArm','lowerArm','wrist','coupling','activity'];
+  for (const r of required) if (f[r] === undefined) { alert('모든 항목을 선택해주세요.'); return; }
+
+  // Table A (Trunk-Neck-Legs)
+  const tableA = {
+    // trunk-neck-legs : score
+    // 간이판 (REBA 공식표 핵심값)
+  };
+  // 간이 합산식: 실제 REBA 표를 함수화
+  function lookupA(t, n, l) {
+    // t(1-4), n(1-2), l(1-2)
+    const A = [
+      // n=1
+      [[1,2],[2,3],[3,4],[4,5]],
+      // n=2
+      [[1,3],[2,4],[3,5],[4,6]]
+    ];
+    return A[n-1][t-1][l-1] || 1;
+  }
+  function lookupB(ua, la, w) {
+    // ua(1-4), la(1-2), w(1-2)
+    const B = [
+      // la=1
+      [[1,2],[1,2],[3,4],[4,5]],
+      // la=2
+      [[1,3],[2,3],[3,4],[5,5]]
+    ];
+    return B[la-1][ua-1][w-1] || 1;
+  }
+
+  let scoreA = lookupA(+f.trunk, +f.neck, +f.legs) + +f.kneeAdd;
+  scoreA += +f.load + +f.shock;
+  let scoreB = lookupB(+f.upperArm, +f.lowerArm, +f.wrist) + +f.coupling;
+
+  // Table C (간이): max + offset
+  let scoreC = Math.max(scoreA, scoreB) + Math.min(Math.floor((scoreA + scoreB) / 4), 4);
+  let finalScore = scoreC + +f.activity;
+
+  let level, color, action;
+  if (finalScore === 1) { level = '무시'; color='var(--safe)'; action='조치 불필요'; }
+  else if (finalScore <= 3) { level = '낮음'; color='var(--safe)'; action='추후 변경 필요 가능'; }
+  else if (finalScore <= 7) { level = '중간'; color='var(--warn)'; action='추가 조사 및 변경 필요'; }
+  else if (finalScore <= 10) { level = '높음'; color='var(--danger)'; action='조사 및 즉시 변경 필요'; }
+  else { level = '매우 높음'; color='var(--critical)'; action='즉시 개선 조치'; }
+
+  document.getElementById('resultArea').innerHTML = `
+    <div class="result-box" style="--result-color:${color}">
+      <div class="result-label">REBA Score</div>
+      <div class="result-score">${finalScore}</div>
+      <div class="result-action"><strong>위험수준:</strong> ${level} – ${action}</div>
+      <div class="result-action" style="font-size:11px;color:var(--text-dim);">
+        A그룹 점수: ${scoreA} | B그룹 점수: ${scoreB} | C값: ${scoreC}
+      </div>
+    </div>`;
+}
+
+// ============================================================================
+// RULA FORM
+// ============================================================================
+function rulaForm() {
+  const angles = computeAngles();
+  return `
+  <div class="help-banner">
+    <strong>RULA</strong>: 상지(A) + 체간/목/다리(B)를 평가하여 4단계 Action Level을 산출합니다.
+  </div>
+  <div class="section">
+    <div class="section-title">상완(Upper Arm)</div>
+    ${radio('upperArm', [
+      {v:'1', l:'-20-20°'}, {v:'2', l:'20-45° 또는 >20° 후방'},
+      {v:'3', l:'45-90°'}, {v:'4', l:'>90°'}
+    ])}
+    <label style="font-size:11px;display:block;margin-top:6px;">어깨 들림</label>
+    ${radio('shoulderRaise', [{v:'0', l:'없음'}, {v:'1', l:'있음'}])}
+    <label style="font-size:11px;display:block;margin-top:6px;">팔 외전/지지</label>
+    ${radio('armSupport', [{v:'0', l:'없음'}, {v:'1', l:'외전'}, {v:'-1', l:'지지/기댐'}])}
+    <div style="font-size:10px;color:var(--text-dim);margin-top:4px;">자동: ${angles.upperArmR==null?'—':angles.upperArmR.toFixed(1)+'°'}</div>
+  </div>
+  <div class="section">
+    <div class="section-title">전완(Lower Arm)</div>
+    ${radio('lowerArm', [{v:'1', l:'60-100°'}, {v:'2', l:'<60° 또는 >100°'}])}
+    <label style="font-size:11px;display:block;margin-top:6px;">중앙선 교차/벗어남</label>
+    ${radio('armCross', [{v:'0', l:'없음'}, {v:'1', l:'있음'}])}
+  </div>
+  <div class="section">
+    <div class="section-title">손목(Wrist)</div>
+    ${radio('wrist', [
+      {v:'1', l:'중립 0°'}, {v:'2', l:'±15°'}, {v:'3', l:'>15°'}
+    ])}
+    <label style="font-size:11px;display:block;margin-top:6px;">손목 비틀림</label>
+    ${radio('wristTwist', [{v:'1', l:'중간범위'}, {v:'2', l:'극한범위'}])}
+  </div>
+  <div class="section">
+    <div class="section-title">근육사용(Muscle Use) - A그룹</div>
+    ${radio('muscleA', [{v:'0', l:'간헐적'}, {v:'1', l:'정적>1분/반복>4회분'}])}
+  </div>
+  <div class="section">
+    <div class="section-title">힘/하중(Force) - A그룹</div>
+    ${radio('forceA', [
+      {v:'0', l:'<2kg 간헐'}, {v:'1', l:'2-10kg 간헐'},
+      {v:'2', l:'2-10kg 정적/반복'}, {v:'3', l:'>10kg 또는 충격'}
+    ])}
+  </div>
+  <div class="section">
+    <div class="section-title">목(Neck) - B그룹</div>
+    ${radio('neck', [
+      {v:'1', l:'0-10°'}, {v:'2', l:'10-20°'}, {v:'3', l:'>20°'}, {v:'4', l:'신전'}
+    ])}
+    <label style="font-size:11px;display:block;margin-top:6px;">목 비틀림/측굴</label>
+    ${radio('neckTwist', [{v:'0', l:'없음'}, {v:'1', l:'있음'}])}
+  </div>
+  <div class="section">
+    <div class="section-title">체간(Trunk) - B그룹</div>
+    ${radio('trunkR', [
+      {v:'1', l:'직립'}, {v:'2', l:'0-20°'}, {v:'3', l:'20-60°'}, {v:'4', l:'>60°'}
+    ])}
+    <label style="font-size:11px;display:block;margin-top:6px;">체간 비틀림/측굴</label>
+    ${radio('trunkTwist', [{v:'0', l:'없음'}, {v:'1', l:'있음'}])}
+  </div>
+  <div class="section">
+    <div class="section-title">다리(Legs)</div>
+    ${radio('legsR', [{v:'1', l:'균형 양호'}, {v:'2', l:'불균형'}])}
+  </div>
+  <div class="section">
+    <div class="section-title">근육사용/힘 - B그룹</div>
+    ${radio('muscleB', [{v:'0', l:'간헐적'}, {v:'1', l:'정적/반복'}])}
+    ${radio('forceB', [
+      {v:'0', l:'<2kg 간헐'}, {v:'1', l:'2-10kg 간헐'},
+      {v:'2', l:'2-10kg 정적/반복'}, {v:'3', l:'>10kg 또는 충격'}
+    ])}
+  </div>
+  <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="evalRULA()">▶ RULA 평가 실행</button>
+  `;
+}
+
+function evalRULA() {
+  const f = state.formData;
+  const req = ['upperArm','shoulderRaise','armSupport','lowerArm','armCross','wrist','wristTwist',
+               'muscleA','forceA','neck','neckTwist','trunkR','trunkTwist','legsR','muscleB','forceB'];
+  for (const r of req) if (f[r] === undefined) { alert('모든 항목을 선택해주세요.'); return; }
+
+  // 점수 계산 (간이판)
+  let ua = +f.upperArm + +f.shoulderRaise + +f.armSupport; ua = Math.max(1, ua);
+  let la = +f.lowerArm + +f.armCross;
+  let wr = +f.wrist + (+f.wristTwist === 2 ? 1 : 0);
+
+  // Table A 근사
+  let scoreA = Math.min(8, ua + la + wr - 2);
+  scoreA = Math.max(1, scoreA);
+  scoreA = scoreA + +f.muscleA + +f.forceA;
+
+  let nk = +f.neck + +f.neckTwist;
+  let tr = +f.trunkR + +f.trunkTwist;
+  let lg = +f.legsR;
+
+  // Table B 근사
+  let scoreB = Math.min(8, nk + tr + lg - 2);
+  scoreB = Math.max(1, scoreB);
+  scoreB = scoreB + +f.muscleB + +f.forceB;
+
+  // Table C 근사 (max + offset)
+  let finalScore = Math.max(scoreA, scoreB) + Math.min(Math.floor(Math.min(scoreA, scoreB) / 3), 3);
+  finalScore = Math.min(finalScore, 7);
+
+  let level, color, action;
+  if (finalScore <= 2) { level='Action Level 1'; color='var(--safe)'; action='수용 가능한 자세'; }
+  else if (finalScore <= 4) { level='Action Level 2'; color='var(--warn)'; action='추가 조사 필요, 변경 가능'; }
+  else if (finalScore <= 6) { level='Action Level 3'; color='var(--danger)'; action='조사 및 가능한 빨리 변경'; }
+  else { level='Action Level 4'; color='var(--critical)'; action='즉시 조사 및 변경'; }
+
+  document.getElementById('resultArea').innerHTML = `
+    <div class="result-box" style="--result-color:${color}">
+      <div class="result-label">RULA Grand Score</div>
+      <div class="result-score">${finalScore}</div>
+      <div class="result-action"><strong>${level}:</strong> ${action}</div>
+      <div class="result-action" style="font-size:11px;color:var(--text-dim);">
+        A그룹(상지) 점수: ${scoreA} | B그룹(체간/목/다리) 점수: ${scoreB}
+      </div>
+    </div>`;
+}
+
+// ============================================================================
+// SNOOK TABLE FORM
+// ============================================================================
+function snookForm() {
+  return `
+  <div class="help-banner">
+    <strong>Snook Table</strong>: 인력물자취급(MMH) 작업의 최대허용하중을 조회합니다. 50%tile, 75% 작업자 수용 기준.
+  </div>
+  <div class="section">
+    <div class="section-title">작업 유형</div>
+    <div class="field">
+      <select name="taskType" onchange="state.formData.taskType=this.value; renderPanel();">
+        <option value="">-- 선택 --</option>
+        <option value="lift">올리기 (Lift)</option>
+        <option value="lower">내리기 (Lower)</option>
+        <option value="push">밀기 (Push)</option>
+        <option value="pull">당기기 (Pull)</option>
+        <option value="carry">운반 (Carry)</option>
+      </select>
+    </div>
+  </div>
+  <div class="section">
+    <div class="section-title">기본 조건</div>
+    <div class="field">
+      <label>성별</label>
+      ${radio('gender', [{v:'male', l:'남성'}, {v:'female', l:'여성'}])}
+    </div>
+    <div class="field">
+      <label>퍼센타일 <span class="hint">(50% 권장)</span></label>
+      ${radio('percentile', [{v:'10', l:'10%'}, {v:'25', l:'25%'}, {v:'50', l:'50%'}, {v:'75', l:'75%'}, {v:'90', l:'90%'}])}
+    </div>
+    <div class="field">
+      <label>대상물 무게 (kg)</label>
+      <input type="number" name="actualWeight" placeholder="예: 25" step="0.1">
+    </div>
+    <div class="field">
+      <label>손잡이 유무</label>
+      ${radio('handle', [{v:'yes', l:'있음 (×1.0)'}, {v:'no', l:'없음 (×0.85)'}])}
+    </div>
+  </div>
+  ${(state.formData.taskType === 'lift' || state.formData.taskType === 'lower') ? `
+  <div class="section">
+    <div class="section-title">올리기/내리기 조건</div>
+    <div class="field">
+      <label>올리기/내리기 수준</label>
+      ${radio('liftZone', [
+        {v:'floor-knuckle', l:'바닥-주먹'}, {v:'knuckle-shoulder', l:'주먹-어깨'}, {v:'shoulder-arm', l:'어깨-팔뻗음'}
+      ])}
+    </div>
+    <div class="field">
+      <label>빈도 (1회당 간격, 초) <span class="hint">5초~28800초(8시간)</span></label>
+      <input type="number" name="frequency" placeholder="예: 300 (5분에 1회)">
+    </div>
+  </div>` : ''}
+  ${(state.formData.taskType === 'push' || state.formData.taskType === 'pull') ? `
+  <div class="section">
+    <div class="section-title">밀기/당기기 조건</div>
+    <div class="field">
+      <label>힘의 종류</label>
+      ${radio('forceType', [
+        {v:'initial', l:'Initial (정지→움직임)'}, {v:'sustained', l:'Sustained (지속)'}
+      ])}
+    </div>
+    <div class="field">
+      <label>거리 (m) <span class="hint">2.1 / 7.6 / 15.2 / 30.5 / 45.7 / 61.0</span></label>
+      <input type="number" name="distance" placeholder="예: 15.2" step="0.1">
+    </div>
+  </div>` : ''}
+  ${state.formData.taskType === 'carry' ? `
+  <div class="section">
+    <div class="section-title">운반 조건</div>
+    <div class="field">
+      <label>운반 거리 (m)</label>
+      <input type="number" name="distance" placeholder="예: 8.5" step="0.1">
+    </div>
+  </div>` : ''}
+  <button class="btn btn-primary" style="width:100%;margin-top:8px;" onclick="evalSnook()">▶ Snook Table 평가 실행</button>
+  `;
+}
+
+function evalSnook() {
+  const f = state.formData;
+  if (!f.taskType || !f.gender || !f.actualWeight) {
+    alert('작업유형, 성별, 무게는 필수입니다.');
+    return;
+  }
+  const handleFactor = f.handle === 'no' ? 0.85 : 1.0;
+  let maxWeight = null;
+  let detail = '';
+
+  try {
+    if (f.taskType === 'lift' || f.taskType === 'lower') {
+      if (!f.liftZone || !f.frequency) throw '올리기/내리기 수준과 빈도가 필요합니다.';
+      maxWeight = snookLookup(SNOOK_DATA[f.taskType][f.gender][f.liftZone], +f.frequency);
+      detail = `${f.taskType === 'lift' ? '올리기' : '내리기'} · ${f.liftZone} · ${f.frequency}초 빈도`;
+    } else if (f.taskType === 'push' || f.taskType === 'pull') {
+      if (!f.forceType || !f.distance) throw '힘 종류와 거리가 필요합니다.';
+      maxWeight = snookLookup(SNOOK_DATA[f.taskType][f.gender][f.forceType], +f.distance);
+      detail = `${f.taskType === 'push' ? '밀기' : '당기기'} · ${f.forceType} · ${f.distance}m`;
+    } else if (f.taskType === 'carry') {
+      if (!f.distance) throw '운반거리가 필요합니다.';
+      maxWeight = snookLookup(SNOOK_DATA.carry[f.gender], +f.distance);
+      detail = `운반 · ${f.distance}m`;
+    }
+  } catch (e) {
+    alert(e);
+    return;
+  }
+
+  maxWeight = maxWeight * handleFactor;
+  const actual = +f.actualWeight;
+  const ratio = actual / maxWeight;
+  let level, color, action;
+  if (ratio <= 0.85) { level='안전'; color='var(--safe)'; action=`최대허용치 대비 ${(ratio*100).toFixed(0)}% – 적정 수준`; }
+  else if (ratio <= 1.0) { level='주의'; color='var(--warn)'; action=`최대허용치 대비 ${(ratio*100).toFixed(0)}% – 경계 수준`; }
+  else if (ratio <= 1.3) { level='유해'; color='var(--danger)'; action=`최대허용치 ${(ratio*100).toFixed(0)}% 초과 – 개선 필요`; }
+  else { level='즉시개선'; color='var(--critical)'; action=`최대허용치 ${(ratio*100).toFixed(0)}% 초과 – 즉시 개선 요망`; }
+
+  document.getElementById('resultArea').innerHTML = `
+    <div class="result-box" style="--result-color:${color}">
+      <div class="result-label">최대허용하중 (Maximum Acceptable Weight)</div>
+      <div class="result-score">${maxWeight.toFixed(1)} <span style="font-size:18px;color:var(--text-dim);">kg</span></div>
+      <div class="result-action">
+        <strong>실제 ${actual}kg vs 권장 ${maxWeight.toFixed(1)}kg → ${level}</strong><br>
+        ${action}
+      </div>
+      <div class="result-action" style="font-size:11px;color:var(--text-dim);">
+        ${detail} · ${f.gender === 'male' ? '남성' : '여성'} · ${f.percentile || 50}%tile · 손잡이 ${f.handle === 'no' ? '없음(0.85)' : '있음(1.0)'}
+      </div>
+    </div>`;
+}
+
+// ============================================================================
+// EXPORT
+// ============================================================================
+function saveAnnotatedImage() {
+  if (!state.image) {
+    alert('먼저 사진을 업로드해주세요.');
+    return;
+  }
+  // 원본 해상도로 다시 그려서 저장 (현재 캔버스는 축소된 상태일 수 있음)
+  const exportCanvas = document.createElement('canvas');
+  const ec = exportCanvas.getContext('2d');
+  exportCanvas.width = state.image.width;
+  exportCanvas.height = state.image.height;
+  ec.drawImage(state.image, 0, 0);
+
+  // 스케일 역산 (캔버스 좌표 → 원본 좌표)
+  const inv = 1 / state.scale;
+  const lwScaled = Math.max(2, state.lineWidth * inv * 0.6);
+  const radiusScaled = Math.max(6, (state.lineWidth + 3) * inv * 0.6);
+
+  // 골격선
+  if (state.showSkeleton) {
+    ec.strokeStyle = state.colorSkeleton;
+    ec.lineWidth = lwScaled;
+    ec.lineCap = 'round';
+    SKELETON.forEach(([a, b]) => {
+      const pa = state.keypoints[a], pb = state.keypoints[b];
+      if (pa && pb) {
+        ec.beginPath();
+        ec.moveTo(pa.x * inv, pa.y * inv);
+        ec.lineTo(pb.x * inv, pb.y * inv);
+        ec.stroke();
+      }
+    });
+    // 중심선
+    const n = state.keypoints.neck, h = state.keypoints.midHip;
+    if (n && h) {
+      ec.strokeStyle = state.colorAxis;
+      ec.lineWidth = Math.max(1, lwScaled - 1);
+      ec.setLineDash([12, 9]);
+      ec.beginPath();
+      ec.moveTo(h.x * inv, h.y * inv - 300);
+      ec.lineTo(h.x * inv, h.y * inv + 80);
+      ec.stroke();
+      ec.setLineDash([]);
+    }
+  }
+
+  // 관절점
+  KEYPOINTS.forEach(kp => {
+    const p = state.keypoints[kp.id];
+    if (!p) return;
+    ec.fillStyle = state.useUniformJointColor ? state.colorJoint : kp.color;
+    ec.strokeStyle = '#0a0e1a';
+    ec.lineWidth = 3;
+    ec.beginPath();
+    ec.arc(p.x * inv, p.y * inv, radiusScaled, 0, Math.PI * 2);
+    ec.fill();
+    ec.stroke();
+  });
+
+  // 각도 텍스트 오버레이 (선택 사항: 산출된 각도를 사진에 표시)
+  const angles = computeAngles();
+  ec.fillStyle = 'rgba(0,0,0,0.75)';
+  ec.fillRect(10, 10, 280, 180);
+  ec.fillStyle = '#ffffff';
+  ec.font = `bold ${Math.max(14, exportCanvas.width / 80)}px sans-serif`;
+  ec.fillText('ErgoAssess Pro - 각도 분석', 20, 35);
+  ec.font = `${Math.max(12, exportCanvas.width / 100)}px monospace`;
+  let y = 60;
+  const angleLabels = [
+    ['체간(Trunk)', angles.trunk],
+    ['목(Neck)', angles.neck],
+    ['상완 R', angles.upperArmR],
+    ['전완 R', angles.lowerArmR],
+    ['상완 L', angles.upperArmL],
+    ['전완 L', angles.lowerArmL],
+    ['무릎 R', angles.kneeR],
+  ];
+  angleLabels.forEach(([label, val]) => {
+    if (val != null) {
+      ec.fillText(`${label}: ${val.toFixed(1)}°`, 20, y);
+      y += 20;
+    }
+  });
+
+  // 다운로드
+  exportCanvas.toBlob(blob => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ErgoAssess_annotated_${Date.now()}.png`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, 'image/png');
+}
+
+function exportResult() {
+  const resultArea = document.getElementById('resultArea');
+  if (!resultArea || !resultArea.innerHTML.trim()) {
+    alert('먼저 평가를 실행해주세요.');
+    return;
+  }
+  const tool = state.currentTool;
+  const angles = computeAngles();
+  const txt = `========================================
+ErgoAssess Pro - 평가 결과
+========================================
+평가도구: ${tool}
+일시: ${new Date().toLocaleString('ko-KR')}
+
+[관절 각도]
+${Object.entries(angles).map(([k,v]) => `${k}: ${v==null?'—':v.toFixed(1)+'°'}`).join('\n')}
+
+[입력 조건]
+${JSON.stringify(state.formData, null, 2)}
+
+[결과]
+${resultArea.innerText}
+========================================`;
+  const blob = new Blob([txt], { type: 'text/plain' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `ErgoAssess_${tool}_${Date.now()}.txt`;
+  a.click();
+}
+
+// ============================================================================
+// INIT
+// ============================================================================
+// 색상 컨트롤 이벤트 연결
+document.getElementById('colorSkeleton').addEventListener('input', e => {
+  state.colorSkeleton = e.target.value; render();
+});
+document.getElementById('colorJoint').addEventListener('input', e => {
+  state.colorJoint = e.target.value;
+  state.useUniformJointColor = true;
+  render();
+});
+document.getElementById('colorAxis').addEventListener('input', e => {
+  state.colorAxis = e.target.value; render();
+});
+document.getElementById('lineWidth').addEventListener('input', e => {
+  state.lineWidth = +e.target.value;
+  document.getElementById('lineWidthVal').textContent = e.target.value;
+  render();
+});
+
+renderPanel();
+renderKeypointChips();
+document.getElementById('helpModal').classList.add('show');
+</script>
+</body>
+</html>

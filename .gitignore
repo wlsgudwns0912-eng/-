@@ -1,0 +1,16 @@
+# Local runtime logs
+*.log
+
+# Local environment files
+.env
+.env.*
+!.env*.example
+
+# Local tunnel/runtime helpers
+tools/cloudflared.exe
+.wrangler/
+.tools_pypdf/
+
+# OS/editor noise
+Thumbs.db
+.DS_Store
